@@ -24,3 +24,7 @@
 .zoom-control input{padding:0;margin-top:12px;accent-color:#f6b638}
 .crop-actions{display:flex;justify-content:flex-end;gap:10px}
 @media(max-width:600px){.crop-dialog{padding:20px}.crop-stage{width:min(260px,72vw);height:min(260px,72vw)}.avatar{width:68px;height:68px;min-width:68px;min-height:68px;flex-basis:68px}.player-card{min-height:178px}}
+
+/* Player buzzer result states */
+.big-buzzer.winner-buzzer{background:radial-gradient(circle at 35% 25%,#63f0a2,#16a765 70%);border-color:#a5ffd0;color:#062b19;box-shadow:0 0 0 8px #32e68a22,0 0 65px #32e68a88;animation:none}
+.big-buzzer.late-buzzer{background:radial-gradient(circle at 35% 25%,#ff7777,#c62828 70%);border-color:#ffb0b0;color:#fff;box-shadow:0 0 0 8px #ff454522,0 0 65px #ff343477;animation:none}
