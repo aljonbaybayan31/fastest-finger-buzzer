@@ -82,3 +82,50 @@
 @media(prefers-reduced-motion:reduce){.confetti i,.q-stage.revealed,.big-buzzer.armed{animation:none}}
 :fullscreen .audience-shell .header-actions{display:none}
 .q-player-card>span{max-width:100%;overflow-wrap:anywhere}
+
+
+/* Player cards: use wide cards horizontally; narrow cards stack with their own layout. */
+.q-player-card,.audience-shell .q-player-card{display:block;container-type:inline-size;padding:8px 10px;min-width:0;min-height:0}
+.q-player-card-content{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;width:100%;height:100%;min-width:0}
+.q-player-card .q-avatar{width:clamp(48px,6vh,62px);height:clamp(48px,6vh,62px);font-size:19px}
+.q-player-info{min-width:0;display:flex;flex-direction:column;gap:5px;align-self:center}
+.q-player-card .q-player-info>b{display:block;font-size:clamp(13px,1.2vw,18px);line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;max-width:100%}
+.q-player-meta{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:3px;min-width:0}
+.q-card-points{font-size:10px;font-weight:800;letter-spacing:.25px;color:#f6b638;white-space:nowrap;line-height:1.15}
+.q-card-points strong{font:700 20px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.q-card-status{font-size:10px;line-height:1.15;font-weight:700;color:#aeb1c1;white-space:nowrap;text-transform:uppercase;letter-spacing:.25px}
+.q-player-card.active .q-card-status,.q-player-card.active .q-card-points{color:#42ef9a}
+.q-player-card.locked .q-card-status{color:#ff8585}
+.q-player-card.waiting{opacity:.82}
+.audience-shell .q-player-card{padding:9px 12px}
+.audience-shell .q-player-card .q-avatar{width:clamp(55px,7vh,86px);height:clamp(55px,7vh,86px);font-size:clamp(21px,2.5vh,32px)}
+.audience-shell .q-player-card .q-player-info>b{font-size:clamp(15px,1.6vw,25px)}
+.audience-shell .q-card-points{font-size:clamp(11px,1vw,15px)}
+.audience-shell .q-card-points strong{font-size:clamp(22px,2vw,35px)}
+.audience-shell .q-card-status{font-size:clamp(10px,.95vw,15px)}
+@container (max-width:125px){
+ .q-player-card-content{grid-template-columns:1fr;justify-items:center;gap:5px}
+ .q-player-info{width:100%;align-items:center;gap:4px}
+ .q-player-card .q-player-info>b,.audience-shell .q-player-card .q-player-info>b{text-align:center;font-size:13px;max-width:100%}
+ .q-player-meta{justify-content:center;column-gap:5px}
+ .q-card-points strong,.audience-shell .q-card-points strong{font-size:18px}
+ .q-card-status,.audience-shell .q-card-status{font-size:9px}
+}
+@media(max-width:600px){
+ .q-player-card,.audience-shell .q-player-card{padding:8px 5px}
+ .q-player-card .q-avatar,.audience-shell .q-player-card .q-avatar{width:48px;height:48px;font-size:17px}
+}
+
+/* The effects are inserted only when a card changes outcome, not each timer tick. */
+.q-player-card{position:relative}
+.q-player-card.expired,.audience-shell .q-player-card.expired{background:#432630;border-color:#ff7777;box-shadow:0 0 12px #ff777733}
+.q-player-card.expired .q-avatar{border-color:#ff7777;box-shadow:0 0 13px #ff777755}
+.q-player-card.expired .q-card-status{color:#ff9a9a}
+.q-player-card.expired .q-card-points{color:#f6b638}
+.audience-shell .q-player-card.locked{background:#38212b;border-color:#b64a52}
+.q-card-effect{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;opacity:0;--effect-color:#42ef9a;--effect-tint:#82ffb8;animation:card-glare 1.55s ease-out both;will-change:opacity,background-position;box-shadow:inset 0 0 16px var(--effect-color),0 0 20px var(--effect-color);background:linear-gradient(112deg,transparent 25%,var(--effect-tint) 49%,transparent 73%);background-size:250% 100%;background-repeat:no-repeat}
+.q-card-effect.expired{--effect-color:#ff616f;--effect-tint:#ff8792;animation:card-outcome-pulse 1.3s ease-out both}
+.q-card-effect.stolen{--effect-color:#ef5f46;--effect-tint:#ffb566;animation:card-glare 1.25s ease-out both}
+@keyframes card-glare{0%{opacity:0;background-position:125% 0}17%{opacity:.72}55%{opacity:.55;background-position:0% 0}100%{opacity:0;background-position:-100% 0}}
+@keyframes card-outcome-pulse{0%{opacity:0;background-position:50% 0}22%{opacity:.65}55%{opacity:.25}70%{opacity:.46}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.q-card-effect{animation:none;opacity:0}.q-player-card,.q-player-card .q-avatar{transition:none}}

@@ -30,9 +30,14 @@ async function enrichQuestion(db,q){
  const [question_url,answer_url]=await Promise.all([sign(db,q.question_image),sign(db,q.answer_image)]);
  return {...q,question_url,answer_url};
 }
+// Only these fictional built-in profile photos bypass private storage signing.
+async function playerPhoto(db,path){
+ if(typeof path==='string'&&/^simulated-avatars\/(miguel|sofia|jasmine|paolo|bianca|gabriel|kyla)\.jpg$/.test(path))return '/'+path;
+ return sign(db,path);
+}
 async function enrich(db,data){
  if(data.question)data.question=await enrichQuestion(db,data.question);
- if(data.players)data.players=await Promise.all(data.players.map(async p=>({...p,photo_url:await sign(db,p.photo)})));
+ if(data.players)data.players=await Promise.all(data.players.map(async p=>({...p,photo_url:await playerPhoto(db,p.photo)})));
  if(data.quizzes?.some(q=>q.questions))data.quizzes=await Promise.all(data.quizzes.map(async q=>({...q,questions:await Promise.all(q.questions.map(v=>enrichQuestion(db,v)))})));
  return data;
 }
@@ -60,9 +65,8 @@ export default async function handler(req,res){
   const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
   const {action,...p}=body||{};
   if(action==='login'){
-   const pin=(process.env.FF_ADMIN_PIN||'').trim();
-   if(!pin)throw new Error('Admin PIN is not configured for this deployment. Set FF_ADMIN_PIN in Vercel and redeploy.');
-   if(!/^[0-9]{6,12}$/.test(pin))throw new Error('The configured admin PIN must contain 6–12 digits only. Update FF_ADMIN_PIN in Vercel and redeploy.');
+   const pin=process.env.FF_ADMIN_PIN;
+   if(!pin||!/^[0-9]{6,12}$/.test(pin))throw new Error('Set a 6–12 digit FF_ADMIN_PIN in Vercel before enabling editing.');
    return res.status(200).json(await rpc(db,'login',{valid:samePin(String(p.pin||''),pin)}));
   }
   if(action==='upload_question'||action==='upload_photo'){
