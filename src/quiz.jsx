@@ -1,4 +1,5 @@
 import {readQuizZip} from './quiz-zip.js';
+import {QuizMediaImage} from './quiz-media.jsx';
 import {JoinQrCard,JoinQrButton,playerJoinUrl} from './join-qr.jsx';
 import React,{useEffect,useRef,useState,useMemo,useCallback} from 'react';
 import {Zap,Monitor,Users,Settings,ArrowLeft,ArrowRight,Camera,Crown,Trophy,Lock,Check,RefreshCw,Eye,Copy,Volume2,VolumeX,Maximize,Play,Plus,Trash2,GripVertical,ChevronUp,ChevronDown,X,Image,SkipForward} from 'lucide-react';
@@ -60,7 +61,7 @@ function Media({q,answer=false,compact=false}){
  const prefix=answer?'answer':'question', type=q[prefix+'_type'],txt=q[prefix+'_text'],url=q[prefix+'_url'];
  return <div className={'quiz-media '+(compact?'compact':'')+' '+(type==='text'?'text-only':'')}>
  {type!=='image'&&txt&&<div className="media-text">{txt}</div>}
- {type!=='text'&&(url?<img src={url} alt={answer?'Answer image':'Question image'} draggable={false}/>:<div className="media-missing"><Image/> Image unavailable</div>)}
+ {type!=='text'&&(url?<QuizMediaImage url={url} alt={answer?'Answer image':'Question image'}/>:<div className="media-missing"><Image/> Image unavailable</div>)}
  </div>
 }
 function QuestionEditor({question,onChange,token,onError,onUpload}){

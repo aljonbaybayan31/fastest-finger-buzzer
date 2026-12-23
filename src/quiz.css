@@ -49,7 +49,9 @@
 .quiz-media{width:100%;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;overflow:auto;padding:4px}
 .media-text{font:700 clamp(18px,2.3vw,34px)/1.2 'Space Grotesk',sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center;max-width:100%;flex-shrink:0}
 .text-only .media-text{font-size:clamp(25px,3.4vw,52px)}
-.quiz-media img{display:block;max-width:100%;height:auto;max-height:100%;min-height:0;object-fit:contain;border-radius:8px;flex:1 1 auto}
+.quiz-image-frame{flex:1 1 0;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.quiz-image-frame img{display:block;width:100%;height:100%;max-width:100%;max-height:100%;min-height:0;object-fit:contain;image-rendering:auto;border-radius:8px}
+.q-preview-dialog .quiz-media{height:min(60vh,520px);flex:0 1 auto}
 .media-missing{color:#aeb1c1;display:flex;align-items:center;gap:10px}.answer-result{font-size:clamp(12px,1.4vw,20px);font-weight:700;color:#42ef9a}
 .q-roster{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:8px;flex-shrink:0}
 .q-player-card{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;min-width:0;padding:8px 5px;background:#1b1f2e;border:1px solid #30364a;border-radius:10px}
