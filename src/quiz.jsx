@@ -64,7 +64,7 @@ function Media({q,answer=false,compact=false}){
  {type!=='text'&&(url?<QuizMediaImage url={url} alt={answer?'Answer image':'Question image'}/>:<div className="media-missing"><Image/> Image unavailable</div>)}
  </div>
 }
-function QuestionEditor({question,onChange,token,onError,onUpload}){
+function QuestionEditor({question,onChange,token,onError,onUpload,locked=false}){
  const [uploading,setUploading]=useState('');
  async function upload(e,key){
   const f=e.target.files?.[0];e.target.value='';if(!f)return;
@@ -73,11 +73,11 @@ function QuestionEditor({question,onChange,token,onError,onUpload}){
  }
  return <div className="question-editor">
  {['question','answer'].map(prefix=><section key={prefix} className={'editor-section '+prefix}><h3>{prefix==='question'?'Question':'Answer reveal'}</h3>
- <div className="q-segments">{['text','image','both'].map(t=><button type="button" key={t} className={question[prefix+'_type']===t?'selected':''} disabled={!!uploading} onClick={()=>onChange({...question,[prefix+'_type']:t})}>{t==='both'?'Text + image':t}</button>)}</div>
- {question[prefix+'_type']!=='image'&&<textarea rows={3} maxLength={2000} value={question[prefix+'_text']||''} disabled={!!uploading} onChange={e=>onChange({...question,[prefix+'_text']:e.target.value})} placeholder={prefix==='question'?'Enter question…':'Enter correct answer…'}/>}
- {question[prefix+'_type']!=='text'&&<><label className="upload q-upload"><Camera/>{uploading===prefix?'Uploading…':question[prefix+'_image']?'Replace image':'Upload image'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={!!uploading} onChange={e=>upload(e,prefix)}/></label>{question[prefix+'_url']&&<img className="editor-image" src={question[prefix+'_url']} alt={prefix+' preview'}/>}</>}
+ <div className="q-segments">{['text','image','both'].map(t=><button type="button" key={t} className={question[prefix+'_type']===t?'selected':''} disabled={!!uploading||locked} onClick={()=>onChange({...question,[prefix+'_type']:t})}>{t==='both'?'Text + image':t}</button>)}</div>
+ {question[prefix+'_type']!=='image'&&<textarea rows={3} maxLength={2000} value={question[prefix+'_text']||''} disabled={!!uploading||locked} onChange={e=>onChange({...question,[prefix+'_text']:e.target.value})} placeholder={prefix==='question'?'Enter question…':'Enter correct answer…'}/>}
+ {question[prefix+'_type']!=='text'&&<><label className="upload q-upload"><Camera/>{uploading===prefix?'Uploading…':question[prefix+'_image']?'Replace image':'Upload image'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={!!uploading||locked} onChange={e=>upload(e,prefix)}/></label>{question[prefix+'_url']&&<img className="editor-image" src={question[prefix+'_url']} alt={prefix+' preview'}/>}</>}
  </section>)}
- <div className="q-field-row"><label>ANSWERING TIME (SECONDS)<input type="number" min="1" max="300" value={question.seconds} disabled={!!uploading} onChange={e=>onChange({...question,seconds:e.target.value})}/></label><label>POINTS<input type="number" min="1" max="1000" value={question.points} disabled={!!uploading} onChange={e=>onChange({...question,points:e.target.value})}/></label></div>
+ <div className="q-field-row"><label>ANSWERING TIME (SECONDS)<input type="number" min="1" max="300" value={question.seconds} disabled={!!uploading||locked} onChange={e=>onChange({...question,seconds:e.target.value})}/></label><label>POINTS<input type="number" min="1" max="1000" value={question.points} disabled={!!uploading||locked} onChange={e=>onChange({...question,points:e.target.value})}/></label></div>
  </div>
 }
 function Admin(){
@@ -117,6 +117,36 @@ function Admin(){
   }catch(err){setError(saved?'Questionnaire was saved, but the library could not refresh. Reload the page.':'Import failed: '+err.message+' No questionnaire was created.')}
   finally{setUploading(false);setBusy(false);setImportStatus('')}
  }
+ async function replaceZip(e){
+  const file=e.target.files?.[0];e.target.value='';if(!file||busy||uploading||!draft?.id||dirty)return;
+  const before=structuredClone(draft);
+  setUploading(true);setBusy(true);setError('');setNotice('');setImportStatus('Checking replacement images…');
+  let saved=false;
+  try{
+   const {pairs}=await readQuizZip(file),existing=before.questions.length,extra=pairs.length-existing;
+   if(extra<0)throw Error('ZIP contains fewer image pairs than the saved questionnaire.');
+   if(before.questions.some(q=>!['image','both'].includes(q.question_type)||!['image','both'].includes(q.answer_type)))throw Error('Bulk image replacement requires existing question and answer images in every question.');
+   if(!confirm('Replace '+existing+' question/answer image pairs in saved order for "'+before.title+'"?'+(extra?' Append '+extra+' new questions at 5 seconds and 1 point each?':'')+' Existing timers, points and order will be retained.'))return;
+   let done=0;
+   const upload=async blob=>{
+    const image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Could not read image.'));reader.readAsDataURL(blob)});
+    const out=await call('upload_question',{token,image});setImportStatus('Uploading replacement images: '+(++done)+' / '+(pairs.length*2));return out.path;
+   };
+   const questions=[];
+   for(let i=0;i<pairs.length;i++){
+    const pair=pairs[i],results=await Promise.allSettled([upload(pair.a),upload(pair.b)]);
+    if(results.some(x=>x.status==='rejected'))throw results.find(x=>x.status==='rejected').reason;
+    const old=before.questions[i],next=old?{...old}:{...blankQuestion(),question_type:'image',answer_type:'image',seconds:5,points:1};
+    const {question_url,answer_url,...fields}=next;
+    questions.push({...fields,question_image:results[0].value,answer_image:results[1].value})
+   }
+   setImportStatus('Updating saved questionnaire…');
+   await call('save_quiz',{token,id:before.id,updated_at:before.updated_at,title:before.title,questions});saved=true;
+   setDraft(null);setDirty(false);await load();
+   setNotice('Updated "'+before.title+'" — replaced '+existing+' image pairs'+(extra?' and added '+extra+' questions':'')+'.');
+  }catch(err){setError(saved?'Questionnaire was saved, but the library could not refresh. Reload the page.':'Replacement failed: '+err.message+' The original questionnaire was not changed.')}
+  finally{setUploading(false);setBusy(false);setImportStatus('')}
+ }
  async function del(q){if(!confirm('Delete "'+q.title+'"? Active game snapshots will be preserved.'))return;setBusy(true);try{await call('delete_quiz',{token,id:q.id});await load()}catch(e){setError(e.message)}finally{setBusy(false)}}
  if(!token)return <main className="shell"><Header/><section className="panel"><Back/><Lock color="#f6b638"/><h1>Admin access</h1><p>Enter the administrator PIN to manage questionnaires.</p><form onSubmit={login}><label>ADMIN PIN<input type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={e=>setPin(e.target.value)} required minLength={6} maxLength={12}/></label><button className="primary full" disabled={busy}>{busy?'Checking…':'Unlock'}</button></form>{error&&<p className="error">{error}</p>}</section></main>;
  return <main className="q-shell"><Header><button className="secondary small" onClick={()=>{if(!uploading&&(!dirty||confirm('Discard unsaved changes?')))logout()}}>Lock editor</button></Header><section className="q-admin">
@@ -125,9 +155,9 @@ function Admin(){
  {notice&&<p role="status">{notice}</p>}{importStatus&&<p role="status">{importStatus}</p>}
  {!draft?<><div className="q-title-row"><div><h1>Questionnaire library</h1><p>Reusable quiz sets for any room.</p></div><button className="primary" disabled={busy} onClick={()=>edit({title:'',questions:[blankQuestion()]})}><Plus size={17}/> Create questionnaire</button></div><div className="q-field-row"><label>IMPORT TIMER (SECONDS)<input type="number" min="1" max="300" value={importSeconds} disabled={busy} onChange={e=>setImportSeconds(e.target.value)}/></label><label className="upload"><Image size={18}/> Import ZIP of image pairs<input type="file" accept=".zip,application/zip" disabled={busy} onChange={importZip}/></label></div><p className="muted">Pair images by filename: 1_a.png (question), 1_b.png (answer). Imports 1 point per question.</p><div className="library-list">{quizzes.map(q=><article key={q.id}><div><h3>{q.title}</h3><span>{q.questions.length} questions</span></div><button className="secondary small" disabled={busy} onClick={()=>edit(q)}>Edit</button><button className="secondary small" disabled={busy} aria-label={'Duplicate '+q.title} onClick={()=>{edit({title:q.title+' (copy)',questions:structuredClone(q.questions)})}}><Copy size={15}/></button><button className="danger small" disabled={busy} aria-label={'Delete '+q.title} onClick={()=>del(q)}><Trash2 size={15}/></button></article>)}{!quizzes.length&&<p className="empty-hint">No questionnaires yet. Create your first quiz.</p>}</div></>:<>
  <div className="q-title-row"><div><h1>{draft.id?'Edit questionnaire':'New questionnaire'}</h1><span className="muted">{draft.questions.length} questions {dirty?'· Unsaved changes':''}</span></div><button className="primary" disabled={busy||uploading||!draft.title.trim()} onClick={save}><Check size={17}/> {busy?'Saving…':'Save questionnaire'}</button></div>
- <label>QUESTIONNAIRE TITLE<input maxLength={100} value={draft.title} disabled={uploading} onChange={e=>change({...draft,title:e.target.value})} placeholder="e.g. Christmas Party Trivia"/></label>
+ {draft.id&&<><label className="upload"><Image size={18}/> Replace / append images from ZIP<input type="file" accept=".zip,application/zip" disabled={busy||uploading||dirty} onChange={replaceZip}/></label><p className="muted">Replace image pairs in saved order; extra pairs are appended at 5 seconds and 1 point. Save or discard other edits first.</p></>}<label>QUESTIONNAIRE TITLE<input maxLength={100} value={draft.title} disabled={uploading} onChange={e=>change({...draft,title:e.target.value})} placeholder="e.g. Christmas Party Trivia"/></label>
  <div className="editor-grid"><aside className="question-list"><h3>Questions</h3>{draft.questions.map((q,i)=><div className={'q-list-item '+(i===idx?'chosen':'')} key={i} draggable={!uploading} onDragStart={()=>setDrag(i)} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!uploading&&drag!==null)move(drag,i);setDrag(null)}}><GripVertical size={15}/><button className="q-list-select" disabled={uploading} onClick={()=>setIdx(i)}>{i+1}. {q.question_text?.slice(0,30)||'Image question'}</button><button className="icon-btn" aria-label="Move up" disabled={uploading||i===0} onClick={()=>move(i,i-1)}><ChevronUp size={15}/></button><button className="icon-btn" aria-label="Move down" disabled={uploading||i===draft.questions.length-1} onClick={()=>move(i,i+1)}><ChevronDown size={15}/></button></div>)}<button className="secondary full" disabled={uploading||draft.questions.length>=100} onClick={()=>{change({...draft,questions:[...draft.questions,blankQuestion()]});setIdx(draft.questions.length)}}><Plus size={15}/> Add question</button></aside>
- <div>{draft.questions[idx]?<><div className="q-title-row"><h2>Question {idx+1}</h2><button className="danger small" disabled={uploading} onClick={()=>{if(!confirm('Remove this question from the draft?'))return;change({...draft,questions:draft.questions.filter((_,i)=>i!==idx)});setIdx(Math.max(0,idx-1))}}><Trash2 size={15}/> Delete</button></div><QuestionEditor key={idx} question={draft.questions[idx]} token={token} onError={setError} onUpload={setUploading} onChange={q=>change({...draft,questions:draft.questions.map((v,i)=>i===idx?q:v)})}/><div className="q-field-row"><button className="secondary" onClick={()=>setPreview('question')}><Eye size={17}/> Preview question</button><button className="secondary" onClick={()=>setPreview('answer')}><Eye size={17}/> Preview answer</button></div></>:<p>Add a question to begin.</p>}</div></div>
+ <div>{draft.questions[idx]?<><div className="q-title-row"><h2>Question {idx+1}</h2><button className="danger small" disabled={uploading} onClick={()=>{if(!confirm('Remove this question from the draft?'))return;change({...draft,questions:draft.questions.filter((_,i)=>i!==idx)});setIdx(Math.max(0,idx-1))}}><Trash2 size={15}/> Delete</button></div><QuestionEditor key={idx} question={draft.questions[idx]} token={token} onError={setError} onUpload={setUploading} locked={uploading} onChange={q=>change({...draft,questions:draft.questions.map((v,i)=>i===idx?q:v)})}/><div className="q-field-row"><button className="secondary" disabled={uploading} onClick={()=>setPreview('question')}><Eye size={17}/> Preview question</button><button className="secondary" disabled={uploading} onClick={()=>setPreview('answer')}><Eye size={17}/> Preview answer</button></div></>:<p>Add a question to begin.</p>}</div></div>
  {preview&&draft.questions[idx]&&<div className="crop-backdrop" onClick={()=>setPreview('')}><section className="q-preview-dialog" onClick={e=>e.stopPropagation()}><button className="secondary small" onClick={()=>setPreview('')}><X/> Close</button><Media q={draft.questions[idx]} answer={preview==='answer'}/></section></div>}
  </>}
  </section></main>
