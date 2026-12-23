@@ -185,62 +185,32 @@
 @media(max-width:600px){.audience-main{display:flex;flex-direction:column}.audience-timer{width:100%;flex:0 0 auto}.q-outcome-panel{min-height:185px;flex-direction:row;flex-wrap:wrap;padding:10px}.q-outcome-panel .q-timer{width:110px;flex:0 0 110px}.q-panel-player{width:auto;flex-direction:row;flex:1}.q-panel-player .q-avatar.large{width:54px;height:54px}.q-panel-player h2{font-size:15px}.q-outcome-label,.q-outcome-subtitle{width:100%}.audience-main .q-stage{min-height:245px}}
 @media(prefers-reduced-motion:reduce){.q-outcome-panel,.q-outcome-aura,.q-celebration i,.q-outcome-panel.is-correct:after,.q-wrong-x,.q-card-effect,.q-score-counting,.q-event-flight{animation:none!important;transition:none!important}.q-event-flight{display:none}}
 
-/* Photo-led roster cards — fixed geometry, restrained broadcast styling. */
-.q-roster .q-player-card,.audience-shell .q-roster .q-player-card{padding:0;overflow:hidden;isolation:isolate;min-height:76px;border:1px solid #a58a54;border-radius:10px;background:#14233a;box-shadow:none;--card-shade:#101e35;--card-accent:#d8b66d}
-.q-roster .q-player-card-content{position:relative;display:flex;align-items:center;justify-content:flex-end;width:100%;height:100%;min-height:76px;gap:0;padding:8px 9px;isolation:isolate}
-.q-roster .q-player-card .q-avatar,.audience-shell .q-roster .q-player-card .q-avatar{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;box-shadow:none;z-index:-2;background:linear-gradient(120deg,#344961,#14233a);font-size:26px}
-.q-roster .q-player-card .q-avatar-inner{border-radius:0;right:38%;overflow:hidden}
-.q-roster .q-player-card .q-avatar-inner img{object-fit:cover;object-position:50% 40%}
-.q-roster .q-player-card .q-avatar-inner>span{justify-content:center;width:100%;height:100%}
-.q-roster .q-player-card-content:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,transparent 8%,transparent 24%,var(--card-shade) 66%,var(--card-shade) 100%);pointer-events:none}
-.q-roster .q-player-card .q-player-info{width:53%;min-width:0;position:relative;text-align:left}
-.q-roster .q-player-card .q-player-info>b,.audience-shell .q-roster .q-player-card .q-player-info>b{text-align:left;font-size:clamp(12px,1.2vw,20px);color:#f5f7fb;text-shadow:0 1px 3px #0008}
-.q-roster .q-player-meta{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
-.q-roster .q-card-points{color:#f5f7fb}
-.q-roster .q-card-status{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;color:var(--card-accent);font-size:clamp(8px,.7vw,12px);letter-spacing:0}
+
+/* Broadcast roster: circular portrait, score divider and dedicated state area. */
+.q-roster .q-player-card,.audience-shell .q-roster .q-player-card{--accent:#e4bc69;--surface:#101e35;--glow:#d6a84b;position:relative;isolation:isolate;overflow:hidden;padding:8px;min-height:76px;border:1px solid var(--accent);border-radius:12px;background:linear-gradient(120deg,#101a2b,var(--surface));box-shadow:inset 0 0 0 1px #ffffff0b;opacity:1}
+.q-roster .q-player-card:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(120deg,transparent 65%,#ffffff0b 65%,#ffffff03 100%);pointer-events:none}
+.q-roster .q-player-card-content{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,32%);align-items:center;gap:8px;min-height:60px}
+.q-roster .q-player-card .q-avatar,.audience-shell .q-roster .q-player-card .q-avatar{position:relative;width:clamp(44px,6.5vh,72px);height:clamp(44px,6.5vh,72px);border:2px solid var(--accent);border-radius:50%;box-shadow:0 0 8px #0005}
+.q-roster .q-player-card .q-avatar-inner{border-radius:50%}
+.q-roster .q-player-card .q-avatar-inner img{width:100%;height:100%;object-fit:cover;object-position:center}
 .q-roster .q-player-card .q-crown,.q-roster .q-player-card .q-lock{display:none}
-.q-roster .q-player-card.active{--card-shade:#3b301b;--card-accent:#ffda77;border-color:#f6b638;box-shadow:0 0 12px #f6b63844}
-.q-roster .q-player-card.scored{--card-shade:#123e2c;--card-accent:#75f5a8;border-color:#55d68c;box-shadow:0 0 12px #42ef9a44}
-.q-roster .q-player-card.expired{--card-shade:#49252e;--card-accent:#ff9a9a;border-color:#ed727c}
-.q-roster .q-player-card.locked,.audience-shell .q-roster .q-player-card.locked{--card-shade:#303640;--card-accent:#d0d4db;border-color:#808896;background:#303640}
-.q-roster .q-player-card.locked .q-avatar-inner{filter:grayscale(1) brightness(.75)}
-.q-roster .q-player-card.waiting{opacity:.85}
-.audience-shell .q-roster .q-player-card,.audience-shell .q-roster .q-player-card-content{min-height:clamp(76px,10vh,108px)}
-@media(max-width:600px){.q-roster .q-player-card,.q-roster .q-player-card-content{min-height:76px}.q-roster .q-player-card-content{padding:5px}.q-roster .q-player-card .q-player-info{width:55%}.q-roster .q-card-points strong{font-size:16px}.q-roster .q-player-card .q-player-info>b{font-size:11px}}
-
-/* Keep the full cropped profile visible even in very wide roster cards. */
-.q-roster .q-player-card .q-avatar-inner{right:auto;width:min(52%, 150px);height:100%;overflow:hidden;display:flex;justify-content:flex-start;align-items:center}
-.q-roster .q-player-card .q-avatar-inner img{width:100%;height:100%;object-fit:contain;object-position:left center}
-.q-roster .q-player-card-content:before{background:linear-gradient(90deg,transparent 0%,transparent 26%,var(--card-shade) 53%,var(--card-shade) 100%)}
-.q-roster .q-player-card .q-player-info{width:51%}
-
-/* Fade the actual portrait edge, independent of the width of the card. */
-.q-roster .q-player-card .q-avatar-inner img{
- width:auto;
- max-width:100%;
- height:100%;
- object-fit:contain;
- object-position:left center;
- -webkit-mask-image:linear-gradient(to right,#000 0%,#000 65%,transparent 100%);
- mask-image:linear-gradient(to right,#000 0%,#000 65%,transparent 100%);
-}
-.q-roster .q-player-card .q-avatar{background:var(--card-shade)}
-
-/* Uniform square portrait viewport and fixed proportional fade on every roster card. */
-.q-roster .q-player-card .q-avatar-inner{
- inset:0 auto 0 0;
- width:auto;
- max-width:46%;
- height:100%;
- aspect-ratio:1 / 1;
- display:grid;
- place-items:center;
- -webkit-mask-image:linear-gradient(90deg,#000 0%,#000 72%,transparent 100%);
- mask-image:linear-gradient(90deg,#000 0%,#000 72%,transparent 100%);
-}
-.q-roster .q-player-card .q-avatar-inner img{
- width:100%;max-width:none;height:100%;
- object-fit:contain;object-position:center;
- -webkit-mask-image:none;mask-image:none;
-}
-.q-roster .q-player-card-content:before{background:none}
+.q-roster .q-player-info{min-width:0;border-left:1px solid #ffffff40;padding-left:8px}
+.q-roster .q-player-card .q-player-info>b,.audience-shell .q-roster .q-player-card .q-player-info>b{font-size:clamp(13px,1.5vw,24px);text-align:left;color:#f5f7ff}
+.q-roster .q-player-meta{display:flex;align-items:center;justify-content:flex-start;margin-top:4px}
+.q-roster .q-card-points{display:flex;align-items:center;gap:3px;color:#fff;white-space:nowrap}
+.q-roster .q-card-points svg{color:#f5c65d;flex-shrink:0;width:clamp(12px,1.3vw,20px)}
+.q-roster .q-card-points strong{font-size:clamp(17px,2vw,30px)}
+.q-roster .q-card-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;color:var(--accent);text-align:center}
+.q-roster .q-card-state>svg{width:clamp(15px,2vw,28px);height:clamp(15px,2vw,28px)}
+.q-roster .q-card-state .q-card-status{color:inherit;white-space:normal;overflow-wrap:anywhere;font-size:clamp(8px,.85vw,13px);line-height:1.1;text-align:center}
+.q-card-award{font-size:clamp(8px,.8vw,12px);font-weight:800;color:#d9ffe4;background:#188348;border-radius:20px;padding:2px 5px;white-space:nowrap}
+.q-roster .q-player-card.active{--surface:#46351a;--accent:#ffda78;--glow:#ffcf54;box-shadow:0 0 12px #ffcf5455,inset 0 0 12px #ffcf5422}
+.q-roster .q-player-card.scored{--surface:#12502f;--accent:#8cf39e;--glow:#4aff83;box-shadow:0 0 12px #4aff8344}
+.q-roster .q-player-card.locked,.audience-shell .q-roster .q-player-card.locked{--surface:#343d4b;--accent:#b9c4d2;--glow:#a0a9b5;background:linear-gradient(120deg,#1a2330,var(--surface));border-color:var(--accent)}
+.q-roster .q-player-card.locked .q-avatar-inner{filter:grayscale(1)}
+.q-roster .q-player-card.expired,.audience-shell .q-roster .q-player-card.expired{--surface:#682332;--accent:#ff858c;--glow:#ff5368;background:linear-gradient(120deg,#241c2b,var(--surface));border-color:var(--accent)}
+.q-roster .q-player-card.manual-reveal{--surface:#16436d;--accent:#b6ddff;--glow:#66baff}
+.q-roster .q-player-card.waiting{opacity:.9}
+.audience-shell .q-roster .q-player-card{min-height:clamp(76px,10vh,108px)}
+@container (max-width:220px){.q-roster .q-player-card-content{grid-template-columns:auto minmax(0,1fr);gap:5px}.q-roster .q-card-state{grid-column:2;flex-direction:row;justify-content:flex-start;flex-wrap:wrap}.q-roster .q-card-state:empty{display:none}.q-roster .q-card-state>svg{width:12px;height:12px}.q-roster .q-player-info{padding-left:5px}.q-roster .q-card-points strong{font-size:16px}}
+@media(max-width:600px){.q-roster .q-player-card-content{grid-template-columns:1fr;justify-items:center;gap:4px}.q-roster .q-player-info{border:0;padding:0;width:100%}.q-roster .q-player-card .q-player-info>b,.audience-shell .q-roster .q-player-card .q-player-info>b{text-align:center;font-size:12px}.q-roster .q-player-meta{justify-content:center}.q-roster .q-card-state{grid-column:1;justify-content:center}.q-roster .q-card-state:empty{display:none}}
