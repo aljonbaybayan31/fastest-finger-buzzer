@@ -1,3 +1,4 @@
+import {readQuizZip} from './quiz-zip.js';
 import React,{useEffect,useRef,useState,useMemo,useCallback} from 'react';
 import {Zap,Monitor,Users,Settings,ArrowLeft,ArrowRight,Camera,Crown,Trophy,Lock,Check,RefreshCw,Eye,Copy,Volume2,VolumeX,Maximize,Play,Plus,Trash2,GripVertical,ChevronUp,ChevronDown,X,Image,SkipForward} from 'lucide-react';
 
@@ -78,7 +79,7 @@ function QuestionEditor({question,onChange,token,onError,onUpload}){
  </div>
 }
 function Admin(){
- const [token,setToken]=useState(()=>sessionStorage.getItem('ff_admin_v2')||''),[pin,setPin]=useState(''),[quizzes,setQuizzes]=useState([]),[draft,setDraft]=useState(null),[idx,setIdx]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(''),[preview,setPreview]=useState(''),[drag,setDrag]=useState(null),[dirty,setDirty]=useState(false),[uploading,setUploading]=useState(false);
+ const [token,setToken]=useState(()=>sessionStorage.getItem('ff_admin_v2')||''),[pin,setPin]=useState(''),[quizzes,setQuizzes]=useState([]),[draft,setDraft]=useState(null),[idx,setIdx]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(''),[preview,setPreview]=useState(''),[drag,setDrag]=useState(null),[dirty,setDirty]=useState(false),[uploading,setUploading]=useState(false),[importStatus,setImportStatus]=useState(''),[notice,setNotice]=useState(''),[importSeconds,setImportSeconds]=useState(5);
  async function load(t=token){const r=await call('library',{token:t});setQuizzes(r.quizzes)}
  useEffect(()=>{if(token)load().catch(e=>{setError(e.message);setToken('');sessionStorage.removeItem('ff_admin_v2')})},[token]);
  useEffect(()=>{if(!dirty)return;const f=e=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',f);return()=>window.removeEventListener('beforeunload',f)},[dirty]);
@@ -88,12 +89,39 @@ function Admin(){
  function change(q){setDraft(q);setDirty(true)}
  function move(from,to){if(to<0||to>=draft.questions.length||from===to)return;let qs=[...draft.questions];const [question]=qs.splice(from,1);qs.splice(to,0,question);change({...draft,questions:qs});setIdx(to)}
  async function save(){setBusy(true);setError('');try{await call('save_quiz',{token,...draft});setDirty(false);setDraft(null);await load()}catch(e){setError(e.message)}finally{setBusy(false)}}
+ async function importZip(e){
+  const file=e.target.files?.[0];e.target.value='';if(!file||busy||uploading)return;
+  const seconds=Number(importSeconds);if(!Number.isInteger(seconds)||seconds<1||seconds>300){setError('Set the import timer between 1 and 300 seconds.');return}
+  setUploading(true);setBusy(true);setError('');setNotice('');setImportStatus('Checking image pairs…');
+  let saved=false;
+  try{
+   const {title,pairs}=await readQuizZip(file);
+   if(!confirm('Import "'+title+'" with '+pairs.length+' questions, '+seconds+' seconds and 1 point each?'))return;
+   let done=0;
+   const upload=async blob=>{
+    const image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Could not read image.'));reader.readAsDataURL(blob)});
+    const out=await call('upload_question',{token,image});
+    setImportStatus('Uploading images: '+(++done)+' / '+(pairs.length*2));return out.path
+   };
+   const questions=[];
+   for(const pair of pairs){
+    const results=await Promise.allSettled([upload(pair.a),upload(pair.b)]);
+    if(results.some(x=>x.status==='rejected'))throw results.find(x=>x.status==='rejected').reason;
+    questions.push({question_type:'image',question_text:'',question_image:results[0].value,answer_type:'image',answer_text:'',answer_image:results[1].value,seconds,points:1})
+   }
+   setImportStatus('Saving questionnaire…');
+   await call('save_quiz',{token,title,questions});saved=true;
+   await load();setNotice('Imported "'+title+'" — '+questions.length+' questions, '+seconds+' seconds each.');
+  }catch(err){setError(saved?'Questionnaire was saved, but the library could not refresh. Reload the page.':'Import failed: '+err.message+' No questionnaire was created.')}
+  finally{setUploading(false);setBusy(false);setImportStatus('')}
+ }
  async function del(q){if(!confirm('Delete "'+q.title+'"? Active game snapshots will be preserved.'))return;setBusy(true);try{await call('delete_quiz',{token,id:q.id});await load()}catch(e){setError(e.message)}finally{setBusy(false)}}
  if(!token)return <main className="shell"><Header/><section className="panel"><Back/><Lock color="#f6b638"/><h1>Admin access</h1><p>Enter the administrator PIN to manage questionnaires.</p><form onSubmit={login}><label>ADMIN PIN<input type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={e=>setPin(e.target.value)} required minLength={6} maxLength={12}/></label><button className="primary full" disabled={busy}>{busy?'Checking…':'Unlock'}</button></form>{error&&<p className="error">{error}</p>}</section></main>;
  return <main className="q-shell"><Header><button className="secondary small" onClick={()=>{if(!uploading&&(!dirty||confirm('Discard unsaved changes?')))logout()}}>Lock editor</button></Header><section className="q-admin">
  <Back onClick={()=>{if(uploading)return;draft?(!dirty||confirm('Discard unsaved changes?'))&&(setDraft(null),setDirty(false)):home()}}/>
  {error&&<div className="q-error" role="alert">{error}</div>}
- {!draft?<><div className="q-title-row"><div><h1>Questionnaire library</h1><p>Reusable quiz sets for any room.</p></div><button className="primary" onClick={()=>edit({title:'',questions:[blankQuestion()]})}><Plus size={17}/> Create questionnaire</button></div><div className="library-list">{quizzes.map(q=><article key={q.id}><div><h3>{q.title}</h3><span>{q.questions.length} questions</span></div><button className="secondary small" onClick={()=>edit(q)}>Edit</button><button className="secondary small" aria-label={'Duplicate '+q.title} onClick={()=>{edit({title:q.title+' (copy)',questions:structuredClone(q.questions)})}}><Copy size={15}/></button><button className="danger small" disabled={busy} aria-label={'Delete '+q.title} onClick={()=>del(q)}><Trash2 size={15}/></button></article>)}{!quizzes.length&&<p className="empty-hint">No questionnaires yet. Create your first quiz.</p>}</div></>:<>
+ {notice&&<p role="status">{notice}</p>}{importStatus&&<p role="status">{importStatus}</p>}
+ {!draft?<><div className="q-title-row"><div><h1>Questionnaire library</h1><p>Reusable quiz sets for any room.</p></div><button className="primary" disabled={busy} onClick={()=>edit({title:'',questions:[blankQuestion()]})}><Plus size={17}/> Create questionnaire</button></div><div className="q-field-row"><label>IMPORT TIMER (SECONDS)<input type="number" min="1" max="300" value={importSeconds} disabled={busy} onChange={e=>setImportSeconds(e.target.value)}/></label><label className="upload"><Image size={18}/> Import ZIP of image pairs<input type="file" accept=".zip,application/zip" disabled={busy} onChange={importZip}/></label></div><p className="muted">Pair images by filename: 1_a.png (question), 1_b.png (answer). Imports 1 point per question.</p><div className="library-list">{quizzes.map(q=><article key={q.id}><div><h3>{q.title}</h3><span>{q.questions.length} questions</span></div><button className="secondary small" disabled={busy} onClick={()=>edit(q)}>Edit</button><button className="secondary small" disabled={busy} aria-label={'Duplicate '+q.title} onClick={()=>{edit({title:q.title+' (copy)',questions:structuredClone(q.questions)})}}><Copy size={15}/></button><button className="danger small" disabled={busy} aria-label={'Delete '+q.title} onClick={()=>del(q)}><Trash2 size={15}/></button></article>)}{!quizzes.length&&<p className="empty-hint">No questionnaires yet. Create your first quiz.</p>}</div></>:<>
  <div className="q-title-row"><div><h1>{draft.id?'Edit questionnaire':'New questionnaire'}</h1><span className="muted">{draft.questions.length} questions {dirty?'· Unsaved changes':''}</span></div><button className="primary" disabled={busy||uploading||!draft.title.trim()} onClick={save}><Check size={17}/> {busy?'Saving…':'Save questionnaire'}</button></div>
  <label>QUESTIONNAIRE TITLE<input maxLength={100} value={draft.title} disabled={uploading} onChange={e=>change({...draft,title:e.target.value})} placeholder="e.g. Christmas Party Trivia"/></label>
  <div className="editor-grid"><aside className="question-list"><h3>Questions</h3>{draft.questions.map((q,i)=><div className={'q-list-item '+(i===idx?'chosen':'')} key={i} draggable={!uploading} onDragStart={()=>setDrag(i)} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!uploading&&drag!==null)move(drag,i);setDrag(null)}}><GripVertical size={15}/><button className="q-list-select" disabled={uploading} onClick={()=>setIdx(i)}>{i+1}. {q.question_text?.slice(0,30)||'Image question'}</button><button className="icon-btn" aria-label="Move up" disabled={uploading||i===0} onClick={()=>move(i,i-1)}><ChevronUp size={15}/></button><button className="icon-btn" aria-label="Move down" disabled={uploading||i===draft.questions.length-1} onClick={()=>move(i,i+1)}><ChevronDown size={15}/></button></div>)}<button className="secondary full" disabled={uploading||draft.questions.length>=100} onClick={()=>{change({...draft,questions:[...draft.questions,blankQuestion()]});setIdx(draft.questions.length)}}><Plus size={15}/> Add question</button></aside>
