@@ -3,14 +3,16 @@ import {createRoot} from 'react-dom/client';
 import {createClient} from '@supabase/supabase-js';
 import {Trophy, Users, Monitor, RotateCcw, Play, Copy, Camera, Crown, Zap, ArrowLeft, Volume2} from 'lucide-react';
 import './style.css';
+import QuizApp, {Landing} from './quiz.jsx';
+import './quiz.css';
 
 const url=import.meta.env.VITE_SUPABASE_URL, key=import.meta.env.VITE_SUPABASE_ANON_KEY;
 const db=url&&key?createClient(url,key):null;
 const code=()=>Math.random().toString(36).slice(2,7).toUpperCase();
 const initials=n=>(n||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 
-function App(){
- const [screen,setScreen]=useState('home'),[roomCode,setRoomCode]=useState(''),[name,setName]=useState(''),[photo,setPhoto]=useState(null),[cropSource,setCropSource]=useState(null),[players,setPlayers]=useState([]),[room,setRoom]=useState(null),[winner,setWinner]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[wins,setWins]=useState({});
+function App({initialScreen="home"}){
+ const [screen,setScreen]=useState(initialScreen),[roomCode,setRoomCode]=useState(''),[name,setName]=useState(''),[photo,setPhoto]=useState(null),[cropSource,setCropSource]=useState(null),[players,setPlayers]=useState([]),[room,setRoom]=useState(null),[winner,setWinner]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[wins,setWins]=useState({});
  const playerId=useMemo(()=>sessionStorage.getItem('ff_pid')||(()=>{let x=crypto.randomUUID();sessionStorage.setItem('ff_pid',x);return x})(),[]);
  const isHost=room?.host_id===playerId;
  useEffect(()=>{if(!db)return; const params=new URLSearchParams(location.search);let r=params.get('room');if(r){setRoomCode(r.toUpperCase());setScreen('join')}},[]);
@@ -49,4 +51,12 @@ function CropDialog({file,onCancel,onApply}){
 
 function Player({p,winner,wins}){let won=winner?.id===p.id;return <div className={`player-card ${won?'winner':''} ${winner&&!won?'dim':''}`}><div className="avatar">{p.photo_url?<img src={p.photo_url}/>:<span>{initials(p.name)}</span>}{won&&<div className="crown"><Crown size={17}/></div>}</div><b>{p.name}</b><small>{won?'BUZZED FIRST':`${wins||0} WINS`}</small>{won&&<div className="first-label">FIRST!</div>}</div>}
 
-createRoot(document.getElementById('root')).render(<App/>);
+function Root(){
+ const params=new URLSearchParams(location.search);
+ const [mode,setMode]=useState(params.has('quiz')?'quiz':params.has('room')?'classicJoin':'home');
+ if(mode==='home')return <Landing onMode={setMode}/>;
+ if(mode==='classic'||mode==='classicJoin')return <App initialScreen={mode==='classicJoin'?'join':'home'}/>;
+ return <QuizApp entry={mode} db={db} CropDialog={CropDialog}/>;
+}
+createRoot(document.getElementById('root')).render(<Root/>);
+

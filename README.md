@@ -20,3 +20,7 @@ A responsive React + Vite multiplayer buzzer starter using Supabase Realtime and
 
 ## Important security note
 This is a prototype starter with permissive anonymous database policies so guests can join without accounts. Room codes are not authentication. Do not use this setup for sensitive data or a public competitive service. Before public launch, replace the permissive policies with authenticated host/player permissions and enforce first-buzz locking with a database RPC/transaction. The browser's displayed winner is a quick casual-game implementation, not a tamper-proof tournament system.
+
+
+## Version 2.0 quiz game
+See [V2 preview setup](V2-SETUP.md) for the additive database migration, private server settings, testing and deployment. Classic Buzzer still uses the original setup.
