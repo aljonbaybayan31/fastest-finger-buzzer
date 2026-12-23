@@ -26,6 +26,7 @@ const blankQuestion=()=>({question_type:'text',question_text:'',question_image:n
 const initial=(n='?')=>n.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 const formatTime=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
 const activePhase=s=>s?.phase==='answering';
+const isVirtual=p=>/^simulated-avatars\/(miguel|sofia|jasmine|paolo|bianca|gabriel|kyla)\.jpg$/.test(p?.photo||'');
 const revealPhase=s=>['correct','revealed'].includes(s?.phase);
 const endPhase=s=>['correct','revealed','skipped'].includes(s?.phase);
 const sortPlayers=ps=>[...ps].sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name));
@@ -279,12 +280,12 @@ function AudioControls({s,action,audio}){
  useEffect(()=>setVolume(s.settings.volume),[s.settings.volume]);
  return <div className="audio-controls"><button className="secondary small" onClick={async()=>{await audio.enable();setOpen(!open)}}>{s.settings.audio==='mute'?<VolumeX size={16}/>:<Volume2 size={16}/>} Audio</button>{open&&<div className="audio-menu"><h3>Sound effects</h3><label>PLAY ON<select value={s.settings.audio} onChange={e=>action('settings',{audio:e.target.value,volume})}><option value="tv">TV (host fallback)</option><option value="host">Host laptop</option><option value="both">Both displays</option><option value="mute">Mute</option></select></label><label>VOLUME {volume}%<input type="range" min="0" max="100" step="5" value={volume} onChange={e=>setVolume(+e.target.value)} onPointerUp={()=>action('settings',{audio:s.settings.audio,volume})} onKeyUp={()=>action('settings',{audio:s.settings.audio,volume})}/></label><div className="audio-tests">{['tick','timeout','correct','steal','reveal','buzz','finish'].map(n=><button key={n} className="secondary small" onClick={()=>audio.preview(n)}>{n}</button>)}</div><button className="secondary small full" onClick={()=>setOpen(false)}>Close</button></div>}</div>
 }
-function Host({s,left,action,busy,audio}){
+function Host({s,left,action,busy,audio,botsEnabled,setBotsEnabled}){
  const [privateAnswer,setPrivateAnswer]=useState(false),[notice,setNotice]=useState('');
  const active=s.players.find(p=>p.id===s.active);
  useEffect(()=>setPrivateAnswer(false),[s.idx,s.phase]);
  async function invite(){try{await navigator.clipboard.writeText(playerJoinUrl('quiz',s.code));setNotice('Player link copied.')}catch{setNotice(playerJoinUrl('quiz',s.code))}}
- return <main className="q-shell host-shell"><Header><div className="header-actions"><span className="room-chip">ROOM <b>{s.code}</b> · {s.players.length}/10</span><JoinQrButton mode="quiz" code={s.code}/><button className="secondary small" onClick={invite}><Copy size={16}/> Invite players</button><button className="secondary small" onClick={()=>window.open(roleLink(s.code,'display',s.display_token),'_blank','noopener')}><Monitor size={16}/> Open TV display</button></div></Header>
+ return <main className="q-shell host-shell"><Header><div className="header-actions"><span className="room-chip">ROOM <b>{s.code}</b> · {s.players.length}/10</span><JoinQrButton mode="quiz" code={s.code}/>{s.players.some(isVirtual)&&s.phase!=='finished'&&<button className="secondary small" aria-pressed={botsEnabled} onClick={()=>setBotsEnabled(v=>!v)}><Users size={16}/> {botsEnabled?'Pause bots':'Resume bots'}</button>}<button className="secondary small" onClick={invite}><Copy size={16}/> Invite players</button><button className="secondary small" onClick={()=>window.open(roleLink(s.code,'display',s.display_token),'_blank','noopener')}><Monitor size={16}/> Open TV display</button></div></Header>
  {notice&&<div className="q-notice" onClick={()=>setNotice('')}>{notice}</div>}
  {s.phase==='finished'?<Results s={s} host/>:<div className="host-grid"><section className="host-main"><div className="host-question-heading"><div><div className="eyebrow">{s.title}</div><h1>{s.idx<0?'Waiting room':'Question '+(s.idx+1)+' / '+s.total}</h1></div>{s.phase!=='ready'&&!revealPhase(s)&&s.phase!=='skipped'&&<Timer s={s} left={left}/>}</div><Stage s={s} left={left}/><Roster s={s} left={left}/><div className="q-host-bottom"><AudioControls s={s} action={action} audio={audio}/>{!audio.ready&&<button className="secondary small" onClick={audio.enable}><Volume2 size={15}/> Enable audio</button>}<div className="spacer"/>{s.phase==='ready'?<button className="primary" disabled={busy||!s.players.length} onClick={async()=>{await audio.enable();action('start')}}><Play size={16}/> Start game</button>:endPhase(s)?<button className="primary" disabled={busy} onClick={()=>action('next')}>{s.idx+1===s.total?'Finish game':'Next round'} <ArrowRight size={17}/></button>:<span className="round-status">{s.phase==='live'?'BUZZERS LIVE':s.phase==='exhausted'?'NO ELIGIBLE PLAYERS':left===0?"TIME'S UP — HOST DECIDES":'ANSWER IN PROGRESS'}</span>}</div></section>
  <aside className="host-side"><h3>HOST ACTIONS</h3><div className={'active-player '+(active?'has-active ':'')+(activePhase(s)&&left===0?'expired':'')}><span className="eyebrow">{s.phase==='correct'?'CORRECT ANSWER':activePhase(s)?left===0?"TIME'S UP":"FASTEST FINGER":s.phase==='exhausted'?'NO ELIGIBLE PLAYERS':s.phase==='revealed'?'ANSWER REVEALED':s.phase==='ready'?'WAITING ROOM':'WAITING FOR BUZZ'}</span><Avatar p={active} crowned={!!active} large/><h2>{active?.name||'No active player'}</h2><span>{active?s.phase==='correct'?'+'+s.points+' points awarded':active.points+' points · '+(left===0?'Host decision':'Answer now'):s.phase==='live'?'Buzzers are live':' '}</span></div>
@@ -309,10 +310,22 @@ function Player({s,left,action,busy}){
 function LiveRoom({db,session,warning}){
  const {state:s,error,busy,action,offset,connected,audioDisplay,trackAudio}=useRoom(db,session);
  const [now,setNow]=useState(Date.now());useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),100);return()=>clearInterval(timer)},[]);
+ const [botsEnabled,setBotsEnabled]=useState(true),actionRef=useRef(action);actionRef.current=action;
+ // Virtual players react at different speeds; only the host can send a
+ // simulated buzz and the server verifies that it belongs to a fictional player.
+ const eligibleBots=(s?.players||[]).filter(p=>isVirtual(p)&&!s.blocked.includes(p.id)).map(p=>p.id).join(',');
+ useEffect(()=>{
+  if(session.role!=='host'||!botsEnabled||s?.phase!=='live'||!eligibleBots)return;
+  const ids=eligibleBots.split(',');
+  const playerId=ids[Math.floor(Math.random()*ids.length)];
+  const delay=1200+Math.random()*4300;
+  const timer=setTimeout(()=>actionRef.current('simulate_buzz',{player_id:playerId,idx:s.idx,attempt:s.attempt}),delay);
+  return()=>clearTimeout(timer);
+ },[session.role,botsEnabled,s?.phase,s?.idx,s?.attempt,eligibleBots]);
  const left=s?activePhase(s)?Math.max(0,Math.min(s.seconds,Math.ceil((Date.parse(s.deadline)-(now+offset))/1000))):s.seconds:15;
  const audio=useSound(session.role,s,left,audioDisplay,trackAudio);
  if(!s)return <main className="shell"><Header/><section className="panel"><Back/><h1>{error?'Unable to connect':'Connecting…'}</h1><p>{error||'Loading room state'}</p>{error&&<button className="secondary" onClick={()=>{removeSession(session.role,session.code);home()}}>Return home</button>}</section></main>;
- return <>{(error||warning)&&<div className="q-global-error" role="alert">{error||warning}</div>}{!connected&&<div className="connection-indicator">Syncing via polling</div>}{session.role==='host'?<Host s={s} left={left} action={action} busy={busy} audio={audio}/>:session.role==='display'?<Audience s={s} left={left} audio={audio}/>:<Player s={s} left={left} action={action} busy={busy}/>}</>
+ return <>{(error||warning)&&<div className="q-global-error" role="alert">{error||warning}</div>}{!connected&&<div className="connection-indicator">Syncing via polling</div>}{session.role==='host'?<Host s={s} left={left} action={action} busy={busy} audio={audio} botsEnabled={botsEnabled} setBotsEnabled={setBotsEnabled}/>:session.role==='display'?<Audience s={s} left={left} audio={audio}/>:<Player s={s} left={left} action={action} busy={busy}/>}</>
 }
 export default function QuizApp({entry,db,CropDialog}){
  const [session,setSession]=useState(()=>{

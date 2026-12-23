@@ -72,6 +72,22 @@ await deny('state',{code,token:'invalid'});
 await deny('state',{code,token:admin});
 // Snapshot survives deletion/editing of library.
 const another=await rpc('create',{quiz_id:quiz.id,order:'random',sound:true});let a=await rpc('state',{code:another.code,token:another.token});a=await rpc('start',{code:another.code,token:another.token,revision:a.revision});a=await rpc('skip',{code:another.code,token:another.token,revision:a.revision});assert.equal(a.phase,'skipped');assert.equal(a.players.length,0);
+// Simulated players are deliberately provisioned, host-only, room-scoped, and obey ordinary buzz/steal rules.
+const sim=await rpc('create',{quiz_id:quiz.id,order:'ordered',sound:false});
+const bot=await rpc('join',{code:sim.code,name:'Miguel'}),human=await rpc('join',{code:sim.code,name:'Human'});
+await db.query('update ffv2.players set photo=$1 where id=$2',['simulated-avatars/miguel.jpg',bot.player_id]);
+let b=await rpc('state',{code:sim.code,token:sim.token});
+b=await rpc('start',{code:sim.code,token:sim.token,revision:b.revision});
+const simBuzz=(token,player_id,base=b)=>rpc('simulate_buzz',{code:sim.code,token,player_id,idx:base.idx,attempt:base.attempt});
+await deny('simulate_buzz',{code:sim.code,token:human.token,player_id:bot.player_id,idx:b.idx,attempt:b.attempt});
+await deny('simulate_buzz',{code:sim.code,token:sim.display_token,player_id:bot.player_id,idx:b.idx,attempt:b.attempt});
+await assert.rejects(()=>simBuzz(sim.token,human.player_id));
+await assert.rejects(()=>simBuzz(sim.token,players[0].player_id));
+const firstSim=b;
+b=await simBuzz(sim.token,bot.player_id);assert.equal(b.active,bot.player_id);assert.equal(b.role,'host');assert.ok(b.deadline);
+b=await rpc('steal',{code:sim.code,token:sim.token,revision:b.revision});
+assert.equal((await simBuzz(sim.token,bot.player_id,b)).phase,'live');
+assert.equal((await simBuzz(sim.token,bot.player_id,firstSim)).phase,'live');
 await rpc('delete_quiz',{token:admin,id:quiz.id});
 assert.equal((await hostState()).total,2);
 console.log('PASS: migration twice, private access, PIN/login, saved quiz, 10 slots, simultaneous/stale buzzes, expired host discretion, steals, lockout, score idempotency, reveal, progression, reconnect and immutable snapshot');

@@ -26,6 +26,7 @@ try{
  const host=await page('host',room.token,{width:1366,height:768});
  const display=await page('display',room.display_token,{width:1920,height:1080});
  const phone=await page('player',players[1].token,{width:390,height:844});
+ await host.getByRole('button',{name:'Pause bots'}).click();
  await host.getByRole('button',{name:'Start game'}).click();
  await phone.getByRole('button',{name:/BUZZ!/}).click();
  await host.getByRole('button',{name:'Correct',exact:true}).waitFor();
@@ -56,6 +57,9 @@ try{
  await phone.getByRole('button',{name:/LOCKED OUT/}).waitFor();
  await host.locator('.q-player-card.locked .q-card-effect.stolen').waitFor();
  await display.locator('.q-player-card.locked .q-card-effect.stolen').waitFor();
+ await host.getByRole('button',{name:'Resume bots'}).click();
+ await host.waitForFunction(()=>{const el=document.querySelector('.q-player-card.active img');return el&&el.getAttribute('src')?.startsWith('/simulated-avatars/')},{timeout:10000});
+ assert.equal(await host.getByRole('button',{name:'Correct',exact:true}).isEnabled(),true);
  host.once('dialog',d=>d.accept());await host.getByRole('button',{name:'Reveal answer',exact:true}).click();await display.getByText('Jupiter',{exact:true}).waitFor();await display.getByAltText('Answer image').waitFor();await host.getByRole('button',{name:'Finish game'}).click();await display.getByText('GAME COMPLETE',{exact:true}).waitFor();console.log('PASS: 10-player host, TV and phone browser flow, expiry, correct, next, steal, reveal, final results');
  }catch(e){console.error(e);process.exitCode=1}
  finally{console.log('Browser page errors:',errors);if(errors.length)process.exitCode=1;await browser.close();server.close();await db.close()}

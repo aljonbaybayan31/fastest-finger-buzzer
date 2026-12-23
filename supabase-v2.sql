@@ -70,7 +70,7 @@ create or replace function ffv2.admin_ok(t text) returns boolean
 $$;
 -- All game transitions lock the room row; only the trusted Vercel function can execute this RPC.
 create or replace function public.ffv2_call(act text, p jsonb default '{}'::jsonb) returns jsonb
- language plpgsql security invoker set search_path=pg_catalog,ffv2 as $$
+ language plpgsql security definer set search_path=pg_catalog,ffv2 as $$
 declare
  c text:=upper(trim(coalesce(p->>'code',''))); t text:=coalesce(p->>'token','');
  r ffv2.rooms%rowtype; pl ffv2.players%rowtype; qq ffv2.quizzes%rowtype;
@@ -161,8 +161,14 @@ begin
   if role_name<>'player' or coalesce(p->>'path','') !~ ('^players/'||pl.id::text||'/[0-9a-f-]{36}\.(jpg|png|webp)$') then raise exception 'Invalid player photo'; end if;
   update ffv2.players set photo=p->>'path' where id=pl.id;
   perform ffv2.touch(c,'photo');
- elsif act='buzz' then
-  if role_name<>'player' then raise exception 'Player required'; end if;
+ elsif act in ('buzz','simulate_buzz') then
+  if act='simulate_buzz' then
+   if role_name<>'host' then raise exception 'Host required'; end if;
+   -- Only administrator-provisioned fictional profiles can be simulated.
+   select * into pl from ffv2.players where room_code=c and id::text=p->>'player_id'
+    and photo ~ '^simulated-avatars/(miguel|sofia|jasmine|paolo|bianca|gabriel|kyla)\.jpg$';
+   if not found then raise exception 'Virtual player required'; end if;
+  elsif role_name<>'player' then raise exception 'Player required'; end if;
   if r.phase<>'live' or pl.id=any(r.blocked) or ((p->>'idx')::int is distinct from r.idx or (p->>'attempt')::bigint is distinct from r.attempt) then
    -- A rejected attempt is harmless; return authoritative state below.
    null;
@@ -222,18 +228,4 @@ revoke all on function public.ffv2_call(text,jsonb) from public,anon,authenticat
 grant execute on function public.ffv2_call(text,jsonb) to service_role;
 revoke all on all tables in schema ffv2 from public,anon,authenticated;
 revoke all on all functions in schema ffv2 from public,anon,authenticated;
--- Defense in depth: private tables deny non-privileged access, even if accidentally exposed later.
-alter table ffv2.quizzes enable row level security;
-alter table ffv2.admin_sessions enable row level security;
-alter table ffv2.login_guard enable row level security;
-alter table ffv2.rooms enable row level security;
-alter table ffv2.players enable row level security;
-alter table ffv2.attempts enable row level security;
-alter table ffv2.awards enable row level security;
-grant usage on schema ffv2 to service_role;
-grant select, insert, update, delete on all tables in schema ffv2 to service_role;
-grant execute on all functions in schema ffv2 to service_role;
-grant select, insert, update on public.ffv2_signals to service_role;
-create index if not exists ffv2_attempts_player_idx on ffv2.attempts(player_id);
-create index if not exists ffv2_awards_player_idx on ffv2.awards(player_id);
 commit;

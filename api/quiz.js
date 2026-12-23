@@ -1,7 +1,7 @@
 import {createClient} from '@supabase/supabase-js';
 import {randomUUID, timingSafeEqual, createHash} from 'node:crypto';
 
-const allowed=new Set(['catalog','lookup','create','join','state','buzz','start','next','correct','steal','reveal','skip','settings','library','save_quiz','delete_quiz','logout']);
+const allowed=new Set(['catalog','lookup','create','join','state','buzz','simulate_buzz','start','next','correct','steal','reveal','skip','settings','library','save_quiz','delete_quiz','logout']);
 const bucket='ffv2-media';
 const signed=new Map();
 function samePin(a,b){
