@@ -225,3 +225,22 @@
  mask-image:linear-gradient(to right,#000 0%,#000 65%,transparent 100%);
 }
 .q-roster .q-player-card .q-avatar{background:var(--card-shade)}
+
+/* Uniform square portrait viewport and fixed proportional fade on every roster card. */
+.q-roster .q-player-card .q-avatar-inner{
+ inset:0 auto 0 0;
+ width:auto;
+ max-width:46%;
+ height:100%;
+ aspect-ratio:1 / 1;
+ display:grid;
+ place-items:center;
+ -webkit-mask-image:linear-gradient(90deg,#000 0%,#000 72%,transparent 100%);
+ mask-image:linear-gradient(90deg,#000 0%,#000 72%,transparent 100%);
+}
+.q-roster .q-player-card .q-avatar-inner img{
+ width:100%;max-width:none;height:100%;
+ object-fit:contain;object-position:center;
+ -webkit-mask-image:none;mask-image:none;
+}
+.q-roster .q-player-card-content:before{background:none}
