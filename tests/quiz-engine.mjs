@@ -7,6 +7,9 @@ const migration=await readFile(new URL('../supabase-v2.sql',import.meta.url),'ut
 await db.exec(migration);
 // Repeat migration to establish safe idempotency.
 await db.exec(migration);
+const resultMigration=await readFile(new URL('../supabase-v2-result-panel.sql',import.meta.url),'utf8');
+await db.exec(resultMigration);
+await db.exec(resultMigration);
 async function rpc(act,p={}){
  const {rows}=await db.query('select public.ffv2_call($1,$2::jsonb) as data',[act,JSON.stringify(p)]);
  const d=rows[0].data;
@@ -47,31 +50,41 @@ assert.equal((await displayState()).question.answer_image,undefined);
 assert.equal((await playerState(0)).question,undefined);
 const buzz=(i,base)=>rpc('buzz',{code,token:players[i].token,idx:base.idx,attempt:base.attempt});
 const initialLive=s;const [first,second]=await Promise.all([buzz(0,s),buzz(1,s)]);
-assert.equal(first.active,second.active);s=await hostState();assert.equal(s.active,players[0].player_id);assert.equal(s.players[0].points,0);assert.ok(s.deadline);
+assert.equal(first.active,second.active);s=await hostState();assert.equal(s.active,players[0].player_id);assert.equal(s.players[0].points,0);assert.ok(s.deadline);assert.equal(s.last_active,players[0].player_id);assert.equal(s.last_result,null);
 await deny('correct',{code,token:display,revision:s.revision});
 await new Promise(r=>setTimeout(r,1100));
 s=await hostState();assert.equal(s.phase,'answering','expiry must preserve host discretion');
-s=await hostAct('steal');assert.equal(s.phase,'live');assert.equal(s.deadline,null);assert(s.blocked.includes(players[0].player_id));assert.equal(s.players[0].points,0);
+s=await hostAct('steal');assert.equal(s.phase,'live');assert.equal(s.deadline,null);assert(s.blocked.includes(players[0].player_id));assert.equal(s.players[0].points,0);assert.equal(s.last_active,players[0].player_id);assert.equal(s.last_result,'wrong');
 assert.equal((await buzz(0,s)).phase,'live');
 assert.equal((await buzz(1,initialLive)).phase,'live','reject stale attempts');
 await buzz(1,s);s=await hostState();assert.equal(s.active,players[1].player_id);
 await new Promise(r=>setTimeout(r,1100));
 const stale=s.revision;
-s=await hostAct('correct');assert.equal(s.phase,'correct');assert.equal(s.players[1].points,3);
+s=await hostAct('correct');assert.equal(s.phase,'correct');assert.equal(s.players[1].points,3);assert.equal(s.last_active,players[1].player_id);assert.equal(s.last_result,'correct');assert.equal(s.stopped_seconds,0);
 await deny('correct',{code,token:host,revision:stale});assert.equal((await playerState(1)).players[1].points,3);
 assert.equal((await displayState()).question.answer_text,'Secret');
 assert.equal((await displayState()).question.question_text,undefined);
 assert.equal((await playerState(1)).question,undefined);
-s=await hostAct('next');assert.equal(s.idx,1);assert.equal(s.blocked.length,0);assert.equal(s.deadline,null);
+s=await hostAct('next');assert.equal(s.idx,1);assert.equal(s.blocked.length,0);assert.equal(s.deadline,null);assert.equal(s.last_active,null);assert.equal(s.last_result,null);
 for(let i=0;i<10;i++){s=await hostState();await buzz(i,s);s=await hostAct('steal')}
 assert.equal(s.phase,'exhausted');
-s=await hostAct('reveal');assert.equal(s.phase,'revealed');assert.equal((await displayState()).question.answer_text,'Secret');assert.equal(s.players.reduce((a,p)=>a+p.points,0),3);
+s=await hostAct('reveal');assert.equal(s.phase,'revealed');assert.equal((await displayState()).question.answer_text,'Secret');assert.equal(s.players.reduce((a,p)=>a+p.points,0),3);assert.equal(s.last_result,'wrong');assert.ok(s.last_active);
 s=await hostAct('next');assert.equal(s.phase,'finished');
 assert.equal((await rpc('state',{code,token:players[1].token})).players[1].points,3);
 await deny('state',{code,token:'invalid'});
 await deny('state',{code,token:admin});
 // Snapshot survives deletion/editing of library.
 const another=await rpc('create',{quiz_id:quiz.id,order:'random',sound:true});let a=await rpc('state',{code:another.code,token:another.token});a=await rpc('start',{code:another.code,token:another.token,revision:a.revision});a=await rpc('skip',{code:another.code,token:another.token,revision:a.revision});assert.equal(a.phase,'skipped');assert.equal(a.players.length,0);
+// Reveal with an active player must freeze the last actor and leave the award unchanged.
+const revealRoom=await rpc('create',{quiz_id:quiz.id,order:'ordered',sound:false});
+const revealPlayer=await rpc('join',{code:revealRoom.code,name:'Reveal Tester'});
+let rs=await rpc('state',{code:revealRoom.code,token:revealRoom.token});
+rs=await rpc('start',{code:revealRoom.code,token:revealRoom.token,revision:rs.revision});
+await rpc('buzz',{code:revealRoom.code,token:revealPlayer.token,idx:rs.idx,attempt:rs.attempt});
+rs=await rpc('state',{code:revealRoom.code,token:revealRoom.token});
+rs=await rpc('reveal',{code:revealRoom.code,token:revealRoom.token,revision:rs.revision});
+assert.equal(rs.last_active,revealPlayer.player_id);assert.equal(rs.last_result,'reveal');assert.equal(rs.phase,'revealed');assert.equal(rs.players[0].points,0);assert.ok(rs.stopped_seconds>=0);
+assert.equal((await rpc('state',{code:revealRoom.code,token:revealRoom.display_token})).last_active,revealPlayer.player_id);
 // Simulated players are deliberately provisioned, host-only, room-scoped, and obey ordinary buzz/steal rules.
 const sim=await rpc('create',{quiz_id:quiz.id,order:'ordered',sound:false});
 const bot=await rpc('join',{code:sim.code,name:'Miguel'}),human=await rpc('join',{code:sim.code,name:'Human'});
@@ -90,5 +103,5 @@ assert.equal((await simBuzz(sim.token,bot.player_id,b)).phase,'live');
 assert.equal((await simBuzz(sim.token,bot.player_id,firstSim)).phase,'live');
 await rpc('delete_quiz',{token:admin,id:quiz.id});
 assert.equal((await hostState()).total,2);
-console.log('PASS: migration twice, private access, PIN/login, saved quiz, 10 slots, simultaneous/stale buzzes, expired host discretion, steals, lockout, score idempotency, reveal, progression, reconnect and immutable snapshot');
+console.log('PASS: persisted outcome context, frozen timer, manual reveal, migration twice, private access, PIN/login, saved quiz, 10 slots, simultaneous/stale buzzes, expired host discretion, steals, lockout, score idempotency, reveal, progression, reconnect and immutable snapshot');
 await db.close();

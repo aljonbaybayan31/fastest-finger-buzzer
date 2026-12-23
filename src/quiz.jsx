@@ -253,26 +253,87 @@ function useSound(role,state,left,audioDisplay,trackAudio){
  return {ready,enable,preview:async name=>{await enable();play(name,true)}}
 }
 function Avatar({p,crowned=false,locked=false,large=false}){return <div className={'q-avatar '+(large?'large ':'')+(crowned?'crowned ':'')+(locked?'locked':'')}><div className="q-avatar-inner">{p?.photo_url?<img src={p.photo_url} alt={p.name}/>:<span>{p?initial(p.name):<Users size={large?36:23}/>}</span>}</div>{crowned&&<div className="q-crown"><Crown size={16}/></div>}{locked&&<div className="q-lock"><Lock size={13}/></div>}</div>}
+function ScoreCount({value,award=0,identity}){
+ const [shown,setShown]=useState(value);
+ useEffect(()=>{
+  if(!award){setShown(value);return}
+  const from=Math.max(0,value-award),started=performance.now();
+  setShown(from);
+  let frame=0;
+  const tick=now=>{
+   const progress=Math.min(1,(now-started)/950),eased=1-Math.pow(1-progress,3);
+   setShown(Math.min(value,Math.round(from+(value-from)*eased)));
+   if(progress<1)frame=requestAnimationFrame(tick);
+  };
+  frame=requestAnimationFrame(tick);
+  return()=>cancelAnimationFrame(frame);
+ },[value,award,identity]);
+ return <strong className={award?'q-score-counting':''}>{shown}</strong>;
+}
+function outcomeFor(s,left){
+ const player=s.players.find(p=>p.id===(s.active||s.last_active));
+ const expired=s.phase==='answering'&&left===0;
+ const locked=!s.active&&!!player&&['live','exhausted'].includes(s.phase)&&s.last_result==='wrong';
+ const kind=s.phase==='correct'?'correct':s.phase==='revealed'||s.phase==='skipped'?'revealed':expired?'expired':s.phase==='answering'?'answering':locked?'locked':'waiting';
+ return {player,kind};
+}
+function OutcomePanel({s,left}){
+ const {player,kind}=outcomeFor(s,left);
+ const label={waiting:s.phase==='ready'?'WAITING ROOM':s.phase==='exhausted'?'NO ELIGIBLE PLAYERS':'WAITING FOR BUZZ',answering:'FASTEST FINGER',correct:'CORRECT ANSWER',locked:'LOCKED OUT',expired:"TIME'S UP",revealed:s.phase==='skipped'?'QUESTION SKIPPED':'ANSWER REVEALED'}[kind];
+ const subtitle={waiting:s.phase==='live'?'Buzzers are ready':'Countdown on standby',answering:'Answer now!',correct:'+'+s.points+' POINT'+(s.points===1?'':'S')+' AWARDED',locked:'Wrong answer · Awaiting next buzz',expired:'Awaiting the host decision',revealed:'NO POINTS AWARDED'}[kind];
+ return <div className={'q-outcome-panel is-'+kind} data-feedback-origin>
+  <div className="q-outcome-aura" aria-hidden="true"/>
+  {kind==='correct'&&<div className="q-celebration" aria-hidden="true">{Array.from({length:12},(_,i)=><i key={i} style={{'--spark-angle':i*30+'deg','--spark-delay':(i%4)*.09+'s'}}/>)}</div>}
+  <span className="eyebrow q-outcome-label">{label}</span>
+  <div className="q-panel-player"><Avatar p={player} crowned={kind==='answering'||kind==='correct'} locked={kind==='locked'} large/><h2>{player?.name||'No active player'}</h2></div>
+  <span className="q-outcome-subtitle">{subtitle}</span>
+  <Timer s={s} left={left}/>
+ </div>;
+}
+function EventFlights({s}){
+ const [flight,setFlight]=useState(null);
+ useEffect(()=>{
+  const kind=s.phase==='answering'?'buzz':s.phase==='correct'?'points':null;
+  const id=s.active||s.last_active;
+  if(!kind||!id){setFlight(null);return}
+  if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+  const player=s.players.find(p=>p.id===id);
+  const roster=document.querySelector('[data-roster-player="'+id+'"]');
+  const panel=document.querySelector('[data-feedback-origin] .q-avatar.large');
+  const start=kind==='buzz'?roster:panel;
+  const end=kind==='buzz'?panel:roster?.querySelector('.q-card-points');
+  if(!start||!end||!player)return;
+  const a=start.getBoundingClientRect(),b=end.getBoundingClientRect();
+  const x=a.left+a.width/2,y=a.top+a.height/2;
+  setFlight({kind,id,player,x,y,dx:b.left+b.width/2-x,dy:b.top+b.height/2-y,points:s.points});
+  const timer=setTimeout(()=>setFlight(null),kind==='buzz'?850:1350);
+  return()=>clearTimeout(timer);
+ },[s.idx,s.phase,s.active,s.last_active,s.attempt]);
+ if(!flight)return null;
+ return <div aria-hidden="true" key={flight.kind+':'+s.idx+':'+s.attempt} className={'q-event-flight '+flight.kind} style={{left:flight.x,top:flight.y,'--flight-dx':flight.dx+'px','--flight-dy':flight.dy+'px'}}>
+  {flight.kind==='buzz'?<div className="q-flight-player"><Avatar p={flight.player}/><b>{flight.player.name}</b></div>:<b>+{flight.points} PTS</b>}
+ </div>;
+}
 function Roster({s,left}){
  const n=s.players.length,cols=n<=5?Math.max(1,n):Math.ceil(n/2);
  return n?<div className="q-roster" style={{'--cols':cols}}>{s.players.map(p=>{
   const isActive=s.active===p.id,locked=s.blocked.includes(p.id);
   const scored=isActive&&s.phase==='correct',expired=isActive&&activePhase(s)&&left===0;
   const effect=locked?'stolen':scored?'scored':expired?'expired':null;
-  const status=locked?'Locked':scored?'Correct':expired?"Time's up":isActive?'Answering':s.phase==='live'?'Ready':null;
-  return <div key={p.id} className={'q-player-card '+(isActive?'active ':'')+(locked?'locked ':'')+(expired?'expired ':'')+(scored?'scored ':'')+(activePhase(s)&&!isActive&&!locked?'waiting':'')}>
-   {effect&&<div aria-hidden="true" key={effect+':'+s.idx+(locked?'':':'+s.attempt)} className={'q-card-effect '+effect}/>}
+  const status=locked?'Locked Out':scored?'Correct':expired?"Time's up":isActive?'Answering':s.phase==='live'?'Ready':null;
+  return <div key={p.id} data-roster-player={p.id} className={'q-player-card '+(isActive?'active ':'')+(locked?'locked ':'')+(expired?'expired ':'')+(scored?'scored ':'')+(activePhase(s)&&!isActive&&!locked?'waiting':'')}>
+   {effect&&<div aria-hidden="true" key={effect+':'+s.idx+(locked?'':':'+s.attempt)} className={'q-card-effect '+effect}/>} {locked&&<div aria-hidden="true" key={'wrong:'+s.idx} className="q-wrong-x"><X strokeWidth={4}/></div>}
    <div className="q-player-card-content"><Avatar p={p} crowned={isActive} locked={locked}/><div className="q-player-info">
     <b title={p.name}>{p.name}</b>
-    <div className="q-player-meta"><span className="q-card-points"><strong>{p.points}</strong> PTS</span>{status&&<span className="q-card-status">{status}</span>}</div>
+    <div className="q-player-meta"><span className="q-card-points"><ScoreCount value={p.points} award={scored?s.points:0} identity={s.idx+':'+s.attempt}/> PTS</span>{status&&<span className="q-card-status">{status}</span>}</div>
    </div></div>
   </div>
  })}</div>:<div className="empty-hint">Waiting for players to join…</div>
 }
 function Scoreboard({players,rankedPlayers=players}){const ranked=sortPlayers(players),allRanked=sortPlayers(rankedPlayers);return <section className="q-score"><h3><Trophy size={16}/> SCOREBOARD</h3>{ranked.map(p=><div className="q-score-row" key={p.id}><span className="rank">{rankOf(allRanked,p)}</span><Avatar p={p}/><span className="score-name" title={p.name}>{p.name}</span><b>{p.points} pts</b></div>)}{!players.length&&<p className="muted">No players yet.</p>}</section>}
-function Timer({s,left}){return <div className={'q-timer '+(activePhase(s)?left<=5?'urgent':'running':'')}><strong>{formatTime(left)}</strong><span>{activePhase(s)?left===0?"TIME'S UP":"ANSWERING TIME":"STANDBY"}</span><div className="q-progress"><i style={{width:(left/s.seconds*100)+'%'}}/></div></div>}
+function Timer({s,left}){return <div className={'q-timer '+(activePhase(s)?left<=5?'urgent':'running':s.phase==='correct'?'frozen':'')}><strong>{formatTime(left)}</strong><span>{s.phase==='correct'?'TIME FROZEN':activePhase(s)?left===0?"TIME'S UP":"ANSWERING TIME":s.phase==='revealed'?'ANSWER REVEALED':'STANDBY'}</span><div className="q-progress"><i style={{width:(left/s.seconds*100)+'%'}}/></div></div>}
 function Stage({s,left}){return <div className={'q-stage '+(revealPhase(s)?'revealed':'')}>
- {s.phase==='ready'?<JoinQrCard mode="quiz" code={s.code} players={s.players.length} limit={10}/>:s.phase==='skipped'?<><SkipForward size={44}/><h1>Question skipped</h1><p>No points awarded.</p></>:<><div className="stage-label">{revealPhase(s)?'THE CORRECT ANSWER IS':s.points+' POINT'+(s.points===1?'':'S')}</div><Media q={s.question} answer={revealPhase(s)}/>{revealPhase(s)&&<div className="answer-result">{s.phase==='correct'?s.players.find(p=>p.id===s.active)?.name+' earns +'+s.points+' points!':'Answer revealed · No points awarded'}</div>}</>}
+ {s.phase==='ready'?<JoinQrCard mode="quiz" code={s.code} players={s.players.length} limit={10}/>:s.phase==='skipped'?<><SkipForward size={44}/><h1>Question skipped</h1><p>No points awarded.</p></>:<><div className="stage-label">{revealPhase(s)?'THE CORRECT ANSWER IS':s.points+' POINT'+(s.points===1?'':'S')}</div><Media q={s.question} answer={revealPhase(s)}/>{revealPhase(s)&&<div className="answer-result" role="status">{s.phase==='correct'?s.players.find(p=>p.id===s.active)?.name+' earns +'+s.points+' points!':'Answer revealed · No points awarded'}</div>}</>}
  </div>}
 function Results({s,host}){const ranked=sortPlayers(s.players),top=ranked.filter(p=>rankOf(ranked,p)<=3),rest=ranked.filter(p=>rankOf(ranked,p)>3),win=top.filter(p=>rankOf(ranked,p)===1);return <div className="q-results"><div className="confetti" aria-hidden="true">{Array.from({length:50},(_,i)=><i key={i} style={{left:(i*137.3%100)+'%',background:['#f6b638','#42ef9a','#a3aefa','#fff'][i%4],animationDelay:(i%12*.15)+'s'}}/>)}</div><Trophy className="final-trophy" size={56}/><div className="eyebrow">GAME COMPLETE</div><h1>{win.length?'Congratulations, '+win.map(p=>p.name).join(' & ')+'!':'Game complete!'}</h1><div className={'podium '+(top.length>3?'ties':'')}>{top.map(p=><div key={p.id} className={'podium-place place-'+rankOf(ranked,p)}><Avatar p={p} large crowned={rankOf(ranked,p)===1}/><b>{p.name}</b><span>{p.points} pts</span><div className="podium-base">#{rankOf(ranked,p)}</div></div>)}</div>{rest.length>0&&<Scoreboard players={rest} rankedPlayers={ranked}/>} {host&&<button className="primary" onClick={home}>Back to home</button>}</div>}
 function AudioControls({s,action,audio}){
@@ -287,16 +348,16 @@ function Host({s,left,action,busy,audio,botsEnabled,setBotsEnabled}){
  async function invite(){try{await navigator.clipboard.writeText(playerJoinUrl('quiz',s.code));setNotice('Player link copied.')}catch{setNotice(playerJoinUrl('quiz',s.code))}}
  return <main className="q-shell host-shell"><Header><div className="header-actions"><span className="room-chip">ROOM <b>{s.code}</b> · {s.players.length}/10</span><JoinQrButton mode="quiz" code={s.code}/>{s.players.some(isVirtual)&&s.phase!=='finished'&&<button className="secondary small" aria-pressed={botsEnabled} onClick={()=>setBotsEnabled(v=>!v)}><Users size={16}/> {botsEnabled?'Pause bots':'Resume bots'}</button>}<button className="secondary small" onClick={invite}><Copy size={16}/> Invite players</button><button className="secondary small" onClick={()=>window.open(roleLink(s.code,'display',s.display_token),'_blank','noopener')}><Monitor size={16}/> Open TV display</button></div></Header>
  {notice&&<div className="q-notice" onClick={()=>setNotice('')}>{notice}</div>}
- {s.phase==='finished'?<Results s={s} host/>:<div className="host-grid"><section className="host-main"><div className="host-question-heading"><div><div className="eyebrow">{s.title}</div><h1>{s.idx<0?'Waiting room':'Question '+(s.idx+1)+' / '+s.total}</h1></div>{s.phase!=='ready'&&!revealPhase(s)&&s.phase!=='skipped'&&<Timer s={s} left={left}/>}</div><Stage s={s} left={left}/><Roster s={s} left={left}/><div className="q-host-bottom"><AudioControls s={s} action={action} audio={audio}/>{!audio.ready&&<button className="secondary small" onClick={audio.enable}><Volume2 size={15}/> Enable audio</button>}<div className="spacer"/>{s.phase==='ready'?<button className="primary" disabled={busy||!s.players.length} onClick={async()=>{await audio.enable();action('start')}}><Play size={16}/> Start game</button>:endPhase(s)?<button className="primary" disabled={busy} onClick={()=>action('next')}>{s.idx+1===s.total?'Finish game':'Next round'} <ArrowRight size={17}/></button>:<span className="round-status">{s.phase==='live'?'BUZZERS LIVE':s.phase==='exhausted'?'NO ELIGIBLE PLAYERS':left===0?"TIME'S UP — HOST DECIDES":'ANSWER IN PROGRESS'}</span>}</div></section>
- <aside className="host-side"><h3>HOST ACTIONS</h3><div className={'active-player '+(active?'has-active ':'')+(activePhase(s)&&left===0?'expired':'')}><span className="eyebrow">{s.phase==='correct'?'CORRECT ANSWER':activePhase(s)?left===0?"TIME'S UP":"FASTEST FINGER":s.phase==='exhausted'?'NO ELIGIBLE PLAYERS':s.phase==='revealed'?'ANSWER REVEALED':s.phase==='ready'?'WAITING ROOM':'WAITING FOR BUZZ'}</span><Avatar p={active} crowned={!!active} large/><h2>{active?.name||'No active player'}</h2><span>{active?s.phase==='correct'?'+'+s.points+' points awarded':active.points+' points · '+(left===0?'Host decision':'Answer now'):s.phase==='live'?'Buzzers are live':' '}</span></div>
+ {s.phase==='finished'?<Results s={s} host/>:<div className="host-grid"><section className="host-main"><div className="host-question-heading"><div><div className="eyebrow">{s.title}</div><h1>{s.idx<0?'Waiting room':'Question '+(s.idx+1)+' / '+s.total}</h1></div><Timer s={s} left={left}/></div><Stage s={s} left={left}/><Roster s={s} left={left}/><div className="q-host-bottom"><AudioControls s={s} action={action} audio={audio}/>{!audio.ready&&<button className="secondary small" onClick={audio.enable}><Volume2 size={15}/> Enable audio</button>}<div className="spacer"/>{s.phase==='ready'?<button className="primary" disabled={busy||!s.players.length} onClick={async()=>{await audio.enable();action('start')}}><Play size={16}/> Start game</button>:endPhase(s)?<button className="primary" disabled={busy} onClick={()=>action('next')}>{s.idx+1===s.total?'Finish game':'Next round'} <ArrowRight size={17}/></button>:<span className="round-status">{s.phase==='live'?'BUZZERS LIVE':s.phase==='exhausted'?'NO ELIGIBLE PLAYERS':left===0?"TIME'S UP — HOST DECIDES":'ANSWER IN PROGRESS'}</span>}</div></section>
+ <aside className="host-side"><h3>HOST ACTIONS</h3><OutcomePanel s={s} left={left}/>
  <div className="q-field-row"><button className="correct-action" disabled={!activePhase(s)||busy} onClick={()=>action('correct')}><Check size={16}/> Correct</button><button className="danger" disabled={!activePhase(s)||busy} onClick={()=>action('steal')}><RefreshCw size={16}/> Steal</button></div>
  {['live','answering','exhausted'].includes(s.phase)&&<><button className="reveal-btn" disabled={busy} onClick={()=>confirm('Reveal the answer without awarding points?')&&action('reveal')}><Eye size={16}/> Reveal answer</button><div className="q-field-row"><button className="secondary small" onClick={()=>setPrivateAnswer(true)}><Lock size={14}/> Private answer</button><button className="secondary small" disabled={busy} onClick={()=>confirm('Skip this question without revealing the answer?')&&action('skip')}><SkipForward size={14}/> Skip</button></div></>}
- <Scoreboard players={s.players}/></aside></div>}
+ <Scoreboard players={s.players}/></aside><EventFlights s={s}/></div>}
  {privateAnswer&&<div className="crop-backdrop" onClick={()=>setPrivateAnswer(false)}><section className="q-preview-dialog" onClick={e=>e.stopPropagation()}><button className="secondary small" onClick={()=>setPrivateAnswer(false)}><X size={16}/> Close private answer</button><Media q={s.question} answer/></section></div>}
  </main>
 }
-function Audience({s,left,audio}){const active=s.players.find(p=>p.id===s.active);return <main className="q-shell audience-shell"><Header><div className="header-actions">{!audio.ready&&<button className="secondary small" onClick={audio.enable}><Volume2 size={15}/> Enable sound</button>}<button className="secondary small" onClick={()=>{audio.enable();document.documentElement.requestFullscreen?.().catch(()=>{})}}><Maximize size={15}/> Full screen</button></div></Header>
- {s.phase==='finished'?<Results s={s}/>:<><div className="audience-heading"><span>{s.title}</span><span>ROOM {s.code} · {s.idx<0?'WAITING ROOM':`QUESTION ${s.idx+1} / ${s.total}`}</span></div><div className="audience-main"><Stage s={s} left={left}/>{s.phase!=='ready'&&!revealPhase(s)&&s.phase!=='skipped'&&<div className="audience-timer"><Timer s={s} left={left}/>{active&&<><Avatar p={active} large crowned/><b>{active.name}</b></>}</div>}</div><Roster s={s} left={left}/><div className={'audience-status '+(activePhase(s)&&left===0?'urgent':'')}>{s.phase==='ready'?'JOIN USING ROOM CODE '+s.code:s.phase==='live'?'BUZZERS ARE LIVE':s.phase==='answering'?left===0?"TIME'S UP — HOST'S DECISION":active?.name+' — ANSWER NOW!':s.phase==='exhausted'?'NO ELIGIBLE PLAYERS REMAIN':s.phase==='correct'?'CORRECT ANSWER!':s.phase==='revealed'?'ANSWER REVEALED':'QUESTION SKIPPED'}</div></>}
+function Audience({s,left,audio}){const active=s.players.find(p=>p.id===(s.active||s.last_active));return <main className="q-shell audience-shell"><Header><div className="header-actions">{!audio.ready&&<button className="secondary small" onClick={audio.enable}><Volume2 size={15}/> Enable sound</button>}<button className="secondary small" onClick={()=>{audio.enable();document.documentElement.requestFullscreen?.().catch(()=>{})}}><Maximize size={15}/> Full screen</button></div></Header>
+ {s.phase==='finished'?<Results s={s}/>:<><div className="audience-heading"><span>{s.title}</span><span>ROOM {s.code} · {s.idx<0?'WAITING ROOM':`QUESTION ${s.idx+1} / ${s.total}`}</span></div><div className="audience-main"><Stage s={s} left={left}/><aside className="audience-timer"><OutcomePanel s={s} left={left}/></aside></div><Roster s={s} left={left}/><EventFlights s={s}/><div className={'audience-status '+(activePhase(s)&&left===0?'urgent':'')}>{s.phase==='ready'?'JOIN USING ROOM CODE '+s.code:s.phase==='live'?'BUZZERS ARE LIVE':s.phase==='answering'?left===0?"TIME'S UP — HOST'S DECISION":active?.name+' — ANSWER NOW!':s.phase==='exhausted'?'NO ELIGIBLE PLAYERS REMAIN':s.phase==='correct'?'CORRECT ANSWER!':s.phase==='revealed'?'ANSWER REVEALED':'QUESTION SKIPPED'}</div></>}
  </main>}
 function Player({s,left,action,busy}){
  const me=s.players.find(p=>p.id===s.player_id), mine=s.active===s.player_id, locked=s.blocked.includes(s.player_id);
@@ -322,7 +383,7 @@ function LiveRoom({db,session,warning}){
   const timer=setTimeout(()=>actionRef.current('simulate_buzz',{player_id:playerId,idx:s.idx,attempt:s.attempt}),delay);
   return()=>clearTimeout(timer);
  },[session.role,botsEnabled,s?.phase,s?.idx,s?.attempt,eligibleBots]);
- const left=s?activePhase(s)?Math.max(0,Math.min(s.seconds,Math.ceil((Date.parse(s.deadline)-(now+offset))/1000))):s.seconds:15;
+ const left=s?activePhase(s)?Math.max(0,Math.min(s.seconds,Math.ceil((Date.parse(s.deadline)-(now+offset))/1000))):['correct','revealed','skipped'].includes(s.phase)&&Number.isFinite(s.stopped_seconds)?s.stopped_seconds:s.seconds:15;
  const audio=useSound(session.role,s,left,audioDisplay,trackAudio);
  if(!s)return <main className="shell"><Header/><section className="panel"><Back/><h1>{error?'Unable to connect':'Connecting…'}</h1><p>{error||'Loading room state'}</p>{error&&<button className="secondary" onClick={()=>{removeSession(session.role,session.code);home()}}>Return home</button>}</section></main>;
  return <>{(error||warning)&&<div className="q-global-error" role="alert">{error||warning}</div>}{!connected&&<div className="connection-indicator">Syncing via polling</div>}{session.role==='host'?<Host s={s} left={left} action={action} busy={busy} audio={audio} botsEnabled={botsEnabled} setBotsEnabled={setBotsEnabled}/>:session.role==='display'?<Audience s={s} left={left} audio={audio}/>:<Player s={s} left={left} action={action} busy={busy}/>}</>
