@@ -60,8 +60,9 @@ export default async function handler(req,res){
   const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
   const {action,...p}=body||{};
   if(action==='login'){
-   const pin=process.env.FF_ADMIN_PIN;
-   if(!pin||!/^[0-9]{6,12}$/.test(pin))throw new Error('Set a 6–12 digit FF_ADMIN_PIN in Vercel before enabling editing.');
+   const pin=(process.env.FF_ADMIN_PIN||'').trim();
+   if(!pin)throw new Error('Admin PIN is not configured for this deployment. Set FF_ADMIN_PIN in Vercel and redeploy.');
+   if(!/^[0-9]{6,12}$/.test(pin))throw new Error('The configured admin PIN must contain 6–12 digits only. Update FF_ADMIN_PIN in Vercel and redeploy.');
    return res.status(200).json(await rpc(db,'login',{valid:samePin(String(p.pin||''),pin)}));
   }
   if(action==='upload_question'||action==='upload_photo'){
