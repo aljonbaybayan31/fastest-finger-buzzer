@@ -70,7 +70,7 @@ create or replace function ffv2.admin_ok(t text) returns boolean
 $$;
 -- All game transitions lock the room row; only the trusted Vercel function can execute this RPC.
 create or replace function public.ffv2_call(act text, p jsonb default '{}'::jsonb) returns jsonb
- language plpgsql security definer set search_path=pg_catalog,ffv2 as $$
+ language plpgsql security invoker set search_path=pg_catalog,ffv2 as $$
 declare
  c text:=upper(trim(coalesce(p->>'code',''))); t text:=coalesce(p->>'token','');
  r ffv2.rooms%rowtype; pl ffv2.players%rowtype; qq ffv2.quizzes%rowtype;
@@ -222,4 +222,18 @@ revoke all on function public.ffv2_call(text,jsonb) from public,anon,authenticat
 grant execute on function public.ffv2_call(text,jsonb) to service_role;
 revoke all on all tables in schema ffv2 from public,anon,authenticated;
 revoke all on all functions in schema ffv2 from public,anon,authenticated;
+-- Defense in depth: private tables deny non-privileged access, even if accidentally exposed later.
+alter table ffv2.quizzes enable row level security;
+alter table ffv2.admin_sessions enable row level security;
+alter table ffv2.login_guard enable row level security;
+alter table ffv2.rooms enable row level security;
+alter table ffv2.players enable row level security;
+alter table ffv2.attempts enable row level security;
+alter table ffv2.awards enable row level security;
+grant usage on schema ffv2 to service_role;
+grant select, insert, update, delete on all tables in schema ffv2 to service_role;
+grant execute on all functions in schema ffv2 to service_role;
+grant select, insert, update on public.ffv2_signals to service_role;
+create index if not exists ffv2_attempts_player_idx on ffv2.attempts(player_id);
+create index if not exists ffv2_awards_player_idx on ffv2.awards(player_id);
 commit;
