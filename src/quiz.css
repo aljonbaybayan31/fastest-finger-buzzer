@@ -207,3 +207,9 @@
 .q-roster .q-player-card.waiting{opacity:.85}
 .audience-shell .q-roster .q-player-card,.audience-shell .q-roster .q-player-card-content{min-height:clamp(76px,10vh,108px)}
 @media(max-width:600px){.q-roster .q-player-card,.q-roster .q-player-card-content{min-height:76px}.q-roster .q-player-card-content{padding:5px}.q-roster .q-player-card .q-player-info{width:55%}.q-roster .q-card-points strong{font-size:16px}.q-roster .q-player-card .q-player-info>b{font-size:11px}}
+
+/* Keep the full cropped profile visible even in very wide roster cards. */
+.q-roster .q-player-card .q-avatar-inner{right:auto;width:min(52%, 150px);height:100%;overflow:hidden;display:flex;justify-content:flex-start;align-items:center}
+.q-roster .q-player-card .q-avatar-inner img{width:100%;height:100%;object-fit:contain;object-position:left center}
+.q-roster .q-player-card-content:before{background:linear-gradient(90deg,transparent 0%,transparent 26%,var(--card-shade) 53%,var(--card-shade) 100%)}
+.q-roster .q-player-card .q-player-info{width:51%}
