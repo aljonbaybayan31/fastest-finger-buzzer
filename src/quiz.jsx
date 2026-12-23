@@ -2,7 +2,7 @@ import {readQuizZip} from './quiz-zip.js';
 import {QuizMediaImage} from './quiz-media.jsx';
 import {JoinQrCard,JoinQrButton,playerJoinUrl} from './join-qr.jsx';
 import React,{useEffect,useRef,useState,useMemo,useCallback} from 'react';
-import {Zap,Monitor,Users,Settings,ArrowLeft,ArrowRight,Camera,Crown,Trophy,Lock,Check,RefreshCw,Eye,Copy,Volume2,VolumeX,Maximize,Play,Plus,Trash2,GripVertical,ChevronUp,ChevronDown,X,Image,SkipForward} from 'lucide-react';
+import {Zap,Monitor,Users,Settings,ArrowLeft,ArrowRight,Camera,Crown,Trophy,Lock,Check,RefreshCw,Eye,Copy,Volume2,VolumeX,Maximize,Play,Plus,Trash2,GripVertical,ChevronUp,ChevronDown,X,Image,SkipForward,Timer as TimerIcon} from 'lucide-react';
 
 const home=()=>location.assign(location.pathname);
 const codeOf=s=>s.trim().toUpperCase();
@@ -320,13 +320,15 @@ function Roster({s,left}){
   const isActive=s.active===p.id,locked=s.blocked.includes(p.id);
   const scored=isActive&&s.phase==='correct',expired=isActive&&activePhase(s)&&left===0;
   const effect=locked?'stolen':scored?'scored':expired?'expired':null;
-  const status=locked?'Locked Out':scored?'Correct':expired?"Time's up":isActive?'Answering':s.phase==='live'?'Ready':null;
-  return <div key={p.id} data-roster-player={p.id} className={'q-player-card '+(isActive?'active ':'')+(locked?'locked ':'')+(expired?'expired ':'')+(scored?'scored ':'')+(activePhase(s)&&!isActive&&!locked?'waiting':'')}>
+  const revealed=!locked&&s.phase==='revealed'&&(s.active||s.last_active)===p.id;
+  const status=locked?'Locked Out':scored?'Correct':expired?"Time's up":revealed?'Answer Revealed':isActive&&activePhase(s)?'Answering':null;
+  const StatusIcon=locked?X:scored?Check:expired?TimerIcon:revealed?Eye:Zap;
+  return <div key={p.id} data-roster-player={p.id} className={'q-player-card '+(isActive?'active ':'')+(locked?'locked ':'')+(expired?'expired ':'')+(scored?'scored ':'')+(revealed?'manual-reveal ':'')+(activePhase(s)&&!isActive&&!locked?'waiting':'')}>
    {effect&&<div aria-hidden="true" key={effect+':'+s.idx+(locked?'':':'+s.attempt)} className={'q-card-effect '+effect}/>} {locked&&<div aria-hidden="true" key={'wrong:'+s.idx} className="q-wrong-x"><X strokeWidth={4}/></div>}
    <div className="q-player-card-content"><Avatar p={p} crowned={isActive} locked={locked}/><div className="q-player-info">
     <b title={p.name}>{p.name}</b>
-    <div className="q-player-meta"><span className="q-card-points"><ScoreCount value={p.points} award={scored?s.points:0} identity={s.idx+':'+s.attempt}/> PTS</span>{status&&<span className="q-card-status">{status}</span>}</div>
-   </div></div>
+    <div className="q-player-meta"><span className="q-card-points"><Trophy aria-hidden="true" size={16}/><ScoreCount value={p.points} award={scored?s.points:0} identity={s.idx+':'+s.attempt}/> PTS</span></div>
+   </div><div className="q-card-state">{status&&<><StatusIcon aria-hidden="true"/><span className="q-card-status">{status}</span>{scored&&<span className="q-card-award">+{s.points} PTS</span>}</>}</div></div>
   </div>
  })}</div>:<div className="empty-hint">Waiting for players to join…</div>
 }
