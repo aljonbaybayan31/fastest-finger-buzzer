@@ -4,14 +4,14 @@ The `v2-quiz` branch adds Quiz Game mode while preserving Classic Buzzer. Do not
 ## 1. Add the Supabase schema (one-time, non-destructive)
 1. Open the existing Supabase project and its SQL Editor.
 2. Open `supabase-v2.sql` in this branch; copy the entire script. Run it once. It creates the private V2 tables, the restricted RPC function, a private media bucket, and a revision-only Realtime table. It does not remove any Classic rooms or scores.
-3. Check that execution succeeds. A local PostgreSQL-compatible test ran the migration twice, but managed Supabase configuration still needs live verification.
+3. Check that execution succeeds. This migration has been applied to the existing Supabase project. A rollback-only smoke test verified the live database game-state operations, ten-player cap, score idempotency, and player question privacy; existing Classic rooms and players were preserved.
 
 ## 2. Add Vercel environment variables for Preview first
 Keep the existing `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` variables. Add:
-- `SUPABASE_SERVICE_ROLE_KEY` — the project's **server-only** service_role key from the Supabase API Keys settings. Never paste this key into GitHub or chat, never put it in a VITE_ variable, and never use it in client-side code.
+- `SUPABASE_SERVICE_ROLE_KEY` — the project's **server-only** secret key (or legacy service_role key) from the Supabase API Keys settings. Never paste this key into GitHub or chat, never put it in a VITE_ variable, and never use it in client-side code.
 - `FF_ADMIN_PIN` — choose a private 6–12 digit PIN (prefer 8+ digits, not a birthday or predictable sequence). Do not commit the PIN.
 
-Add both to Preview; enable Sensitive where available. After adding variables, redeploy the V2 preview. Production variables can be added only when you are ready to release. Vercel's normal Git integration should create previews for this branch if previews are enabled; check its Deployments list. The API returns a configuration error until these settings are provided.
+Add both to Preview; choose Secret (or Sensitive, depending on the dashboard) where available. After adding variables, redeploy the V2 preview. Production variables can be added only when you are ready to release. Vercel's normal Git integration should create previews for this branch if previews are enabled; check its Deployments list. The API returns a configuration error until these settings are provided.
 
 ## 3. Test the preview with an actual room
 1. Manage questionnaires → PIN → create a reusable text question and image question; add answer content, time and points; save. Confirm the set can be opened/edited after a refresh.
