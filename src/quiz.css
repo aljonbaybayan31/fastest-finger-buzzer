@@ -214,3 +214,9 @@
 .audience-shell .q-roster .q-player-card{min-height:clamp(76px,10vh,108px)}
 @container (max-width:220px){.q-roster .q-player-card-content{grid-template-columns:auto minmax(0,1fr);gap:5px}.q-roster .q-card-state{grid-column:2;flex-direction:row;justify-content:flex-start;flex-wrap:wrap}.q-roster .q-card-state:empty{display:none}.q-roster .q-card-state>svg{width:12px;height:12px}.q-roster .q-player-info{padding-left:5px}.q-roster .q-card-points strong{font-size:16px}}
 @media(max-width:600px){.q-roster .q-player-card-content{grid-template-columns:1fr;justify-items:center;gap:4px}.q-roster .q-player-info{border:0;padding:0;width:100%}.q-roster .q-player-card .q-player-info>b,.audience-shell .q-roster .q-player-card .q-player-info>b{text-align:center;font-size:12px}.q-roster .q-player-meta{justify-content:center}.q-roster .q-card-state{grid-column:1;justify-content:center}.q-roster .q-card-state:empty{display:none}}
+
+/* Give the winner a larger portrait on the final podium only. */
+.q-results .podium-place.place-1 .q-avatar.large{width:126px;height:126px;font-size:44px}
+.audience-shell .q-results .podium-place.place-1 .q-avatar.large{width:clamp(91px,14vh,196px);height:clamp(91px,14vh,196px)}
+.q-results .podium-place.place-1 .q-avatar.large .q-crown{width:40px;height:40px}
+@media(max-width:600px){.q-results .podium-place.place-1 .q-avatar.large,.audience-shell .q-results .podium-place.place-1 .q-avatar.large{width:82px;height:82px;font-size:30px}.q-results .podium-place.place-1 .q-avatar.large .q-crown{width:28px;height:28px}}
