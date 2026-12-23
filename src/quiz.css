@@ -213,3 +213,15 @@
 .q-roster .q-player-card .q-avatar-inner img{width:100%;height:100%;object-fit:contain;object-position:left center}
 .q-roster .q-player-card-content:before{background:linear-gradient(90deg,transparent 0%,transparent 26%,var(--card-shade) 53%,var(--card-shade) 100%)}
 .q-roster .q-player-card .q-player-info{width:51%}
+
+/* Fade the actual portrait edge, independent of the width of the card. */
+.q-roster .q-player-card .q-avatar-inner img{
+ width:auto;
+ max-width:100%;
+ height:100%;
+ object-fit:contain;
+ object-position:left center;
+ -webkit-mask-image:linear-gradient(to right,#000 0%,#000 65%,transparent 100%);
+ mask-image:linear-gradient(to right,#000 0%,#000 65%,transparent 100%);
+}
+.q-roster .q-player-card .q-avatar{background:var(--card-shade)}
